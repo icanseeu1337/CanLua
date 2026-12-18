@@ -100,7 +100,30 @@
       "url": "./manifest.json"
     }
   ],
-  "widgets": [],
+  "widgets": [
+     {
+      "name": "Tổng hợp Cân Lúa",
+      "description": "Xem nhanh khối lượng lúa đã cân trong ngày",
+      "tag": "can-lua-widget",
+      "template": "can-lua-template",
+      "ms_ac_template": "./index.html",
+      "data": "./manifest.json",
+      "type": "application/json",
+      "screenshots": [
+        {
+          "src": "./icon-512.png",
+          "sizes": "512x512",
+          "label": "Widget Cân Lúa"
+        }
+      ],
+      "icons": [
+        {
+          "src": "./icon-512.png",
+          "sizes": "512x512"
+        }
+      ]
+    }
+  ],
   "edge_side_panel": {
     "preferred_width": 400
   },
@@ -109,7 +132,7 @@
   },
   "scope_extensions": [
     {
-      "origin": "https://*.github.io"
+      "origin": "https://icanseeu1337.github.io"
     }
   ]
 }
