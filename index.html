@@ -1,0 +1,2378 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Phần Mềm Cân Lúa</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Google Fonts: Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    body {
+      background-color: #1c1c1e;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+    /* Khung điện thoại di động 430px căn giữa trên desktop */
+    #app-shell {
+      width: 100%;
+      max-width: 430px;
+      background-color: #F2F2F7;
+      min-height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 0 32px rgba(0,0,0,0.55);
+    }
+    /* Thanh cuộn mảnh gọn */
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    /* Ô nhập mã cân lúa */
+    .weigh-cell {
+      transition: transform 0.1s ease, background-color 0.1s ease;
+      user-select: none;
+      position: relative;
+    }
+    .weigh-cell.active-cell {
+      border: 2.5px solid #D90429 !important;
+      background-color: #FFF1F2 !important;
+      box-shadow: 0 0 0 2px rgba(217, 4, 41, 0.22);
+      transform: scale(1.03);
+      z-index: 5;
+    }
+    .weigh-cell.warning-cell {
+      border: 2.5px solid #EAB308 !important;
+      background-color: #FEF9C3 !important;
+      color: #854D0E !important;
+    }
+    .weigh-cell.active-cell.warning-cell {
+      border: 2.5px solid #D90429 !important;
+      background-color: #FEF08A !important;
+    }
+    /* Nút bàn phím số */
+    .numpad-btn {
+      background: #FFFFFF;
+      border-radius: 7px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+      transition: transform 0.05s, background-color 0.08s;
+      user-select: none;
+    }
+    .numpad-btn:active {
+      background-color: #D1D5DB;
+      transform: scale(0.97);
+    }
+    /* Nút MỞ vàng chanh đặc trưng */
+    .btn-open-yellow {
+      background-color: #F5F536;
+      border: 1.5px solid #111827;
+      color: #111827;
+      font-weight: 800;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.14);
+    }
+    .btn-open-yellow:active {
+      background-color: #EAB308;
+      transform: scale(0.96);
+    }
+    /* Nút THÊM / MỞ hồng cánh sen */
+    .btn-crimson {
+      background-color: #C8105B;
+      border: 1.5px solid #FFFFFF;
+      color: #FFFFFF;
+      font-weight: 800;
+    }
+    .btn-crimson:active {
+      background-color: #9F0C47;
+      transform: scale(0.96);
+    }
+    /* Nút mũi tên quay lại */
+    .back-tag-btn {
+      background-color: #FFFFFF;
+      color: #0A2472;
+      clip-path: polygon(22% 0%, 100% 0%, 100% 100%, 22% 100%, 0% 50%);
+      padding-left: 11px;
+      padding-right: 8px;
+      border-radius: 4px;
+    }
+  </style>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-512.png" />
+</head>
+<body>
+
+<div id="app-shell">
+  <!-- Màn hình chính -->
+  <div id="screen-container" class="flex-1 flex flex-col h-full overflow-hidden"></div>
+
+  <!-- Toast thông báo nhanh -->
+  <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 bg-gray-900/95 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-full shadow-xl z-50 transition-all duration-200 opacity-0 pointer-events-none max-w-[390px] text-center">
+    Thông báo
+  </div>
+
+  <!-- Modal hộp thoại -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 bg-black/55 z-40 flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event)">
+    <div id="modal-box" class="bg-white w-full max-w-[390px] rounded-2xl shadow-2xl overflow-hidden"></div>
+  </div>
+</div>
+
+<script>
+/**
+ * ỨNG DỤNG DI ĐỘNG CÂN LÚA CHUYÊN NGHIỆP
+ * Hoàn chỉnh, độc lập, không phụ thuộc server, lưu trữ localStorage bền vững.
+ */
+
+const STORAGE_KEY = 'can_lua_app_data_v3';
+
+// Dữ liệu cấu hình và sổ cân
+let appData = {
+  groups: [],               // Danh sách Nhóm / Ghe / Xe
+  defaultTarePerBag: 0.25,  // Trừ bì mặc định: 0.25 kg/bao (4 bao/kg)
+  verticalInput: true,      // Nhập theo cột dọc C1 -> C5
+  soundEnabled: true,       // Bật tiếng bíp khi bấm phím
+  minWarnWeight: 35.0,      // Ngưỡng cảnh báo bao nhẹ (< 35 kg)
+  maxWarnWeight: 75.0       // Ngưỡng cảnh báo bao nặng (> 75 kg)
+};
+
+// Trạng thái điều hướng & tương tác
+let state = {
+  currentScreen: 'groups', // 'groups' | 'groupForm' | 'farmers' | 'weighing'
+  editingGroupId: null,
+  selectedGroupId: null,
+  selectedFarmerId: null,
+  weighMode: 'result',     // 'result' | 'grid'
+  activeCellIndex: 0,
+  currentDigitBuffer: '',
+  plus100Mode: false,
+  searchQuery: '',
+  openMenuId: null,
+  showDrawer: false
+};
+
+// ==================== TIỆN ÍCH AN TOÀN ====================
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function generateId() {
+  return Date.now().toString(36) + Math.random().toString(36).substring(2, 6);
+}
+
+function getTodayFormatted() {
+  const now = new Date();
+  const d = String(now.getDate()).padStart(2, '0');
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const y = now.getFullYear();
+  return `${d}/${m}/${y}`;
+}
+
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.classList.remove('opacity-0');
+  toast.classList.add('opacity-100');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => {
+    toast.classList.remove('opacity-100');
+    toast.classList.add('opacity-0');
+  }, 2400);
+}
+
+function copyTextToClipboard(text) {
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// ==================== ÂM THANH PHẢN HỒI (WEB AUDIO API) ====================
+
+let audioCtx = null;
+
+function playBeep(type = 'key') {
+  if (!appData.soundEnabled) return;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    if (!audioCtx) audioCtx = new AudioContextClass();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    const now = audioCtx.currentTime;
+    if (type === 'key') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, now);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      osc.start(now);
+      osc.stop(now + 0.05);
+    } else if (type === 'commit') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1180, now);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    } else if (type === 'warn') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.setValueAtTime(310, now + 0.08);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    } else if (type === 'delete') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      osc.start(now);
+      osc.stop(now + 0.06);
+    }
+  } catch (e) {
+    // Bỏ qua lỗi âm thanh nếu thiết bị không hỗ trợ
+  }
+}
+
+function toggleSound() {
+  appData.soundEnabled = !appData.soundEnabled;
+  saveData();
+  if (appData.soundEnabled) playBeep('commit');
+  render();
+  showToast(appData.soundEnabled ? 'Đã bật âm thanh bàn phím' : 'Đã tắt âm thanh');
+}
+
+// ==================== LƯU TRỮ LOCALSTORAGE ====================
+
+function loadData() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY) ||
+                  localStorage.getItem('can_lua_app_data_v2') ||
+                  localStorage.getItem('can_lua_app_data_v1');
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (parsed && Array.isArray(parsed.groups)) {
+        appData = { ...appData, ...parsed };
+      }
+    }
+  } catch (e) {
+    console.error('Lỗi đọc dữ liệu:', e);
+  }
+}
+
+function saveData() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+  } catch (e) {
+    console.error('Lỗi lưu dữ liệu:', e);
+  }
+}
+
+// ==================== ĐIỀU HƯỚNG & MENU ====================
+
+function toggleDrawer() {
+  state.showDrawer = !state.showDrawer;
+  state.openMenuId = null;
+  render();
+}
+
+function toggleItemMenu(e, id) {
+  if (e) e.stopPropagation();
+  state.openMenuId = state.openMenuId === id ? null : id;
+  render();
+}
+
+function closeAnyMenu() {
+  if (state.openMenuId !== null) {
+    state.openMenuId = null;
+    render();
+  }
+}
+
+function goBackToGroups() {
+  state.currentScreen = 'groups';
+  state.editingGroupId = null;
+  state.selectedGroupId = null;
+  state.selectedFarmerId = null;
+  state.openMenuId = null;
+  state.showDrawer = false;
+  render();
+}
+
+function openAddGroup() {
+  state.editingGroupId = null;
+  state.openMenuId = null;
+  state.currentScreen = 'groupForm';
+  render();
+}
+
+function openEditGroup(groupId) {
+  state.editingGroupId = groupId;
+  state.openMenuId = null;
+  state.currentScreen = 'groupForm';
+  render();
+}
+
+function submitGroupForm() {
+  const nameInput = document.getElementById('group-name-input');
+  const phoneInput = document.getElementById('group-phone-input');
+  const name = nameInput ? nameInput.value.trim() : '';
+  const phone = phoneInput ? phoneInput.value.trim() : '';
+
+  if (!name) {
+    showToast('Vui lòng nhập tên Ghe hoặc Xe!');
+    if (nameInput) nameInput.focus();
+    return;
+  }
+
+  if (state.editingGroupId) {
+    const grp = appData.groups.find(g => g.id === state.editingGroupId);
+    if (grp) {
+      grp.name = name;
+      grp.phone = phone;
+    }
+    showToast('Đã cập nhật thông tin Ghe/Xe!');
+  } else {
+    appData.groups.unshift({
+      id: generateId(),
+      name,
+      phone,
+      createdAt: getTodayFormatted(),
+      farmers: []
+    });
+    showToast(`Đã thêm "${name}"!`);
+  }
+
+  saveData();
+  goBackToGroups();
+}
+
+function openGroup(groupId) {
+  state.selectedGroupId = groupId;
+  state.openMenuId = null;
+  state.currentScreen = 'farmers';
+  render();
+}
+
+function goBackToFarmers() {
+  state.selectedFarmerId = null;
+  state.currentDigitBuffer = '';
+  state.plus100Mode = false;
+  state.openMenuId = null;
+  state.currentScreen = 'farmers';
+  render();
+}
+
+function openFarmerWeighing(farmerId) {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === farmerId) : null;
+  if (!farmer) return;
+
+  state.selectedFarmerId = farmerId;
+  state.openMenuId = null;
+  state.currentDigitBuffer = '';
+  state.plus100Mode = false;
+
+  // Chọn ô tiếp theo sau ô cuối cùng có dữ liệu
+  const weights = farmer.weights || [];
+  let nextIdx = 0;
+  for (let i = weights.length - 1; i >= 0; i--) {
+    if (weights[i] > 0) {
+      nextIdx = i + 1;
+      break;
+    }
+  }
+  state.activeCellIndex = nextIdx;
+
+  // Mặc định vào màn hình Kết quả (bấm nút Mở đỏ để nhập mã cân)
+  state.weighMode = 'result';
+  state.currentScreen = 'weighing';
+  render();
+}
+
+function switchWeighMode(mode) {
+  state.weighMode = mode;
+  state.currentDigitBuffer = '';
+  state.plus100Mode = false;
+  playBeep('key');
+  render();
+}
+
+// ==================== NGHIỆP VỤ TÍNH TOÁN CÂN LÚA ====================
+
+function getValidBagEntries(weights) {
+  const entries = [];
+  (weights || []).forEach((w, idx) => {
+    if (typeof w === 'number' && !isNaN(w) && w > 0) {
+      const tableNum = Math.floor(idx / 25) + 1;
+      const inTableIdx = idx % 25;
+      const colNum = appData.verticalInput ? (Math.floor(inTableIdx / 5) + 1) : ((inTableIdx % 5) + 1);
+      const rowNum = appData.verticalInput ? ((inTableIdx % 5) + 1) : (Math.floor(inTableIdx / 5) + 1);
+      entries.push({
+        index: idx,
+        weight: Number(w.toFixed(1)),
+        label: `Bảng ${tableNum} - C${colNum} (Hàng ${rowNum})`
+      });
+    }
+  });
+  return entries;
+}
+
+function analyzeAbnormalWeights(weights) {
+  const validEntries = getValidBagEntries(weights);
+  if (validEntries.length === 0) return { abnormalMap: {}, abnormalList: [], avgWeight: 0 };
+
+  const sum = validEntries.reduce((acc, item) => acc + item.weight, 0);
+  const avgWeight = sum / validEntries.length;
+
+  const abnormalMap = {};
+  const abnormalList = [];
+
+  validEntries.forEach(item => {
+    let reason = '';
+    if (item.weight < appData.minWarnWeight) {
+      reason = `Nhẹ hơn ${appData.minWarnWeight} kg`;
+    } else if (item.weight > appData.maxWarnWeight) {
+      reason = `Nặng hơn ${appData.maxWarnWeight} kg`;
+    } else if (validEntries.length >= 3 && Math.abs(item.weight - avgWeight) > 15) {
+      const diff = (item.weight - avgWeight).toFixed(1);
+      reason = `Lệch ${diff > 0 ? '+' + diff : diff} kg so với TB (${avgWeight.toFixed(1)} kg)`;
+    }
+
+    if (reason) {
+      abnormalMap[item.index] = reason;
+      abnormalList.push({ ...item, reason });
+    }
+  });
+
+  return { abnormalMap, abnormalList, avgWeight };
+}
+
+function calcFarmerStats(farmer) {
+  const validEntries = getValidBagEntries(farmer.weights);
+  const bagCount = validEntries.length;
+  const rawWeight = Number(validEntries.reduce((sum, item) => sum + item.weight, 0).toFixed(1));
+
+  const tarePerBag = typeof farmer.tarePerBag === 'number' && !isNaN(farmer.tarePerBag) ? farmer.tarePerBag : 0.25;
+  const tareWeight = Number((Math.round(bagCount * tarePerBag * 1000) / 1000).toFixed(2));
+
+  let impurityWeight = Number(farmer.impurity || 0);
+  if (farmer.impurityMode === 'percent' && farmer.impurityPercent > 0) {
+    const afterTare = Math.max(0, rawWeight - tareWeight);
+    impurityWeight = Number(((afterTare * farmer.impurityPercent) / 100).toFixed(1));
+  }
+
+  const totalDeduction = tareWeight + impurityWeight;
+  const isOverDeducted = rawWeight > 0 && totalDeduction > rawWeight;
+  const netWeight = Math.max(0, Number((rawWeight - totalDeduction).toFixed(1)));
+
+  const unitPrice = Math.max(0, Number(farmer.unitPrice || 0));
+  const totalAmount = Math.round(netWeight * unitPrice);
+  const paidAmount = Math.max(0, Number(farmer.paidAmount || 0));
+  const remainingAmount = totalAmount - paidAmount;
+
+  return {
+    bagCount,
+    rawWeight,
+    tarePerBag,
+    tareWeight,
+    impurityWeight,
+    isOverDeducted,
+    netWeight,
+    unitPrice,
+    totalAmount,
+    paidAmount,
+    remainingAmount
+  };
+}
+
+function calcGroupStats(group) {
+  let totalNetWeight = 0;
+  let totalRawWeight = 0;
+  let totalBags = 0;
+  let totalAmount = 0;
+  let totalPaid = 0;
+  let totalRemaining = 0;
+
+  (group.farmers || []).forEach(f => {
+    const st = calcFarmerStats(f);
+    totalNetWeight += st.netWeight;
+    totalRawWeight += st.rawWeight;
+    totalBags += st.bagCount;
+    totalAmount += st.totalAmount;
+    totalPaid += st.paidAmount;
+    totalRemaining += st.remainingAmount;
+  });
+
+  return {
+    totalNetWeight: Number(totalNetWeight.toFixed(1)),
+    totalRawWeight: Number(totalRawWeight.toFixed(1)),
+    totalBags,
+    totalAmount,
+    totalPaid,
+    totalRemaining
+  };
+}
+
+function fmtWeight(num) {
+  if (!num || num === 0) return '0';
+  return Number.isInteger(num) ? num.toString() : num.toFixed(1);
+}
+
+function fmtWeightFixed(num) {
+  return Number(num || 0).toFixed(1);
+}
+
+function fmtMoney(num) {
+  return Math.round(Number(num || 0)).toLocaleString('vi-VN');
+}
+
+function fmtPhone(phone) {
+  if (!phone || !phone.trim()) return '--- --- ---';
+  return phone.trim();
+}
+
+// ==================== XUẤT PHIẾU / CHIA SẺ ZALO / EMAIL ====================
+
+function buildFarmerTicketText(grp, farmer) {
+  const st = calcFarmerStats(farmer);
+  const weights = farmer.weights || [];
+  const tableCount = Math.max(1, Math.ceil(weights.length / 25));
+
+  let lines = [
+    `🌾 PHIẾU CÂN LÚA - ${grp.name.toUpperCase()}`,
+    `👤 Nông dân: ${farmer.name}`,
+    `📅 Ngày: ${farmer.createdAt || grp.createdAt}`,
+    `--------------------------------`
+  ];
+
+  for (let t = 0; t < tableCount; t++) {
+    const startIdx = t * 25;
+    let tableSum = 0;
+    let hasData = false;
+    let colLines = [];
+
+    for (let c = 0; c < 5; c++) {
+      let colVals = [];
+      for (let r = 0; r < 5; r++) {
+        const offset = appData.verticalInput ? (c * 5 + r) : (r * 5 + c);
+        const w = weights[startIdx + offset];
+        if (w > 0) {
+          colVals.push(w.toFixed(1));
+          tableSum += w;
+          hasData = true;
+        }
+      }
+      if (colVals.length > 0) {
+        colLines.push(`  C${c + 1}: ${colVals.join(' | ')}`);
+      }
+    }
+
+    if (hasData) {
+      lines.push(`📋 BẢNG ${t + 1} (${tableSum.toFixed(1)} kg):`);
+      lines.push(...colLines);
+    }
+  }
+
+  lines.push(`--------------------------------`);
+  lines.push(`• Số lần cân: ${st.bagCount} bao`);
+  lines.push(`• Tổng cộng (thô): ${fmtWeightFixed(st.rawWeight)} kg`);
+  lines.push(`• Trừ bì (${st.tarePerBag} kg/bao): -${st.tareWeight.toFixed(2).replace(/\.00$/, '.0')} kg`);
+  if (st.impurityWeight > 0) {
+    lines.push(`• Trừ tạp chất: -${fmtWeight(st.impurityWeight)} kg`);
+  }
+  lines.push(`✅ KHỐI LƯỢNG SẠCH: ${fmtWeight(st.netWeight)} kg`);
+  if (st.unitPrice > 0) {
+    lines.push(`• Đơn giá: ${fmtMoney(st.unitPrice)} đ/kg`);
+    lines.push(`💰 THÀNH TIỀN: ${fmtMoney(st.totalAmount)} đ`);
+    lines.push(`• Đã trả: ${fmtMoney(st.paidAmount)} đ`);
+    lines.push(`• CÒN LẠI: ${fmtMoney(st.remainingAmount)} đ`);
+  }
+  return lines.join('\n');
+}
+
+function buildGroupSummaryText(grp) {
+  const st = calcGroupStats(grp);
+  const farmers = grp.farmers || [];
+  let lines = [
+    `🚢 TỔNG HỢP GHE/XE: ${grp.name.toUpperCase()}`,
+    `📅 Ngày: ${grp.createdAt}`,
+    grp.phone ? `📞 SĐT: ${grp.phone}` : null,
+    `--------------------------------`
+  ].filter(Boolean);
+
+  farmers.forEach((f, idx) => {
+    const fst = calcFarmerStats(f);
+    lines.push(`${idx + 1}. ${f.name}: ${fmtWeight(fst.netWeight)} kg (${fst.bagCount} bao) - ${fmtMoney(fst.totalAmount)} đ`);
+  });
+
+  lines.push(`--------------------------------`);
+  lines.push(`• Tổng số lần cân: ${st.totalBags} bao`);
+  lines.push(`✅ TỔNG KHỐI LƯỢNG SẠCH: ${fmtWeight(st.totalNetWeight)} kg`);
+  lines.push(`💰 TỔNG THÀNH TIỀN: ${fmtMoney(st.totalAmount)} đ`);
+  lines.push(`• Đã trả: ${fmtMoney(st.totalPaid)} đ`);
+  lines.push(`• CÒN LẠI: ${fmtMoney(st.totalRemaining)} đ`);
+  return lines.join('\n');
+}
+
+function shareFarmerTicket(farmerId) {
+  state.openMenuId = null;
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === farmerId) : null;
+  if (!grp || !farmer) return;
+
+  const text = buildFarmerTicketText(grp, farmer);
+  openSharePreviewModal(`Phiếu cân: ${farmer.name}`, text);
+}
+
+function shareGroupSummary(groupId) {
+  state.openMenuId = null;
+  const grp = appData.groups.find(g => g.id === groupId);
+  if (!grp) return;
+
+  const text = buildGroupSummaryText(grp);
+  openSharePreviewModal(`Tổng hợp: ${grp.name}`, text);
+}
+
+function emailGroupSummary(groupId) {
+  state.openMenuId = null;
+  const grp = appData.groups.find(g => g.id === groupId);
+  if (!grp) return;
+
+  const text = buildGroupSummaryText(grp);
+  const subject = encodeURIComponent(`Phiếu cân lúa - ${grp.name} (${grp.createdAt})`);
+  const body = encodeURIComponent(text);
+  window.location.href = `mailto:?subject=${subject}&body=${body}`;
+  showToast('Đang mở ứng dụng Email...');
+}
+
+function openSharePreviewModal(title, text) {
+  showModal(`
+    <div class="bg-[#0A2472] text-white px-4 py-3 font-extrabold text-base flex items-center justify-between">
+      <span class="truncate"><i class="fa-solid fa-receipt mr-2"></i>${escapeHtml(title)}</span>
+      <button onclick="closeModal()" class="text-white/80 text-lg"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="p-4 space-y-3">
+      <textarea id="share-ticket-box" rows="10" readonly
+        class="w-full bg-gray-50 border border-gray-300 rounded-xl p-3 text-xs font-mono text-gray-800 focus:outline-none leading-relaxed">${escapeHtml(text)}</textarea>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="copyTicketFromModal()" class="btn-open-yellow py-2.5 rounded-xl font-extrabold text-sm flex items-center justify-center gap-1.5">
+          <i class="fa-regular fa-copy"></i> Sao chép gửi Zalo
+        </button>
+        <button onclick="nativeShareTicket()" class="bg-[#0A2472] text-white py-2.5 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-share-nodes"></i> Chia sẻ ngay
+        </button>
+      </div>
+    </div>
+  `);
+}
+
+function copyTicketFromModal() {
+  const box = document.getElementById('share-ticket-box');
+  if (!box) return;
+  if (copyTextToClipboard(box.value)) {
+    showToast('Đã sao chép phiếu! Bạn có thể dán vào Zalo/SMS.');
+  }
+}
+
+function nativeShareTicket() {
+  const box = document.getElementById('share-ticket-box');
+  if (!box) return;
+  if (navigator.share) {
+    navigator.share({ title: 'Phiếu cân lúa', text: box.value }).catch(() => {});
+  } else {
+    copyTicketFromModal();
+  }
+}
+
+// ==================== DỮ LIỆU MẪU & SAO LƯU / KHÔI PHỤC JSON ====================
+
+function createSampleData() {
+  const today = getTodayFormatted();
+  appData.groups = [
+    {
+      id: 'grp_sample_1',
+      name: 'ghe moi',
+      phone: '0918 456 789',
+      createdAt: today,
+      farmers: [
+        {
+          id: 'frm_sample_1',
+          name: 'chu 6',
+          createdAt: today,
+          unitPrice: 7800,
+          tarePerBag: 0.25,
+          impurityMode: 'kg',
+          impurity: 2,
+          impurityPercent: 0,
+          paidAmount: 2000000,
+          weights: [
+            56.2, 54.8, 55.0, 57.1, 53.9,
+            56.0, 55.4, 54.2, 58.0, 55.8,
+            52.0, 56.5, 54.9, 55.1, 88.5, // Bao bất thường -> viền vàng cảnh báo
+            54.0, 55.6, 56.1, 55.3, 54.7,
+            56.8, 55.0, 54.4, 55.9, 56.4, // Đủ 25 ô Bảng 1
+            55.2, 54.6 // Tự động sinh Bảng 2
+          ]
+        },
+        {
+          id: 'frm_sample_2',
+          name: 'chu bay',
+          createdAt: today,
+          unitPrice: 7800,
+          tarePerBag: 0.25,
+          impurityMode: 'kg',
+          impurity: 0,
+          impurityPercent: 0,
+          paidAmount: 0,
+          weights: [54.5, 55.2, 53.8, 56.0, 54.1]
+        }
+      ]
+    }
+  ];
+  saveData();
+  state.showDrawer = false;
+  render();
+  showToast('Đã nạp dữ liệu mẫu (ghe moi - chu 6, chu bay)!');
+}
+
+function openBackupRestoreModal() {
+  state.showDrawer = false;
+  const jsonStr = JSON.stringify(appData, null, 2);
+  showModal(`
+    <div class="bg-[#0A2472] text-white px-4 py-3 font-extrabold text-base flex items-center justify-between">
+      <span><i class="fa-solid fa-database mr-2"></i>Sao lưu & Khôi phục JSON</span>
+      <button onclick="closeModal()" class="text-white/80 text-lg"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="p-4 space-y-3">
+      <p class="text-xs text-gray-600">Tải tệp JSON về máy để lưu trữ hoặc dán chuỗi JSON bên dưới để khôi phục sổ cân.</p>
+      <div class="flex gap-2">
+        <button onclick="downloadBackupFile()" class="flex-1 bg-[#0A2472] text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-download"></i> Tải file .JSON
+        </button>
+        <button onclick="copyBackupJson()" class="flex-1 bg-amber-100 text-amber-900 border border-amber-300 font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5">
+          <i class="fa-regular fa-copy"></i> Sao chép JSON
+        </button>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-gray-700 mb-1">Dữ liệu JSON:</label>
+        <textarea id="backup-json-area" rows="7" class="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-[11px] font-mono text-gray-800 focus:outline-none">${escapeHtml(jsonStr)}</textarea>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="closeModal()" class="py-2.5 rounded-xl bg-gray-200 font-bold text-sm">Đóng</button>
+        <button onclick="restoreFromJson()" class="btn-open-yellow py-2.5 rounded-xl font-extrabold text-sm">
+          <i class="fa-solid fa-upload mr-1"></i> Khôi phục
+        </button>
+      </div>
+    </div>
+  `);
+}
+
+function downloadBackupFile() {
+  const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(appData, null, 2));
+  const a = document.createElement('a');
+  a.setAttribute('href', dataStr);
+  a.setAttribute('download', `so_can_lua_${getTodayFormatted().replace(/\//g, '-')}.json`);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast('Đã tải tệp sao lưu JSON!');
+}
+
+function copyBackupJson() {
+  const ta = document.getElementById('backup-json-area');
+  if (!ta) return;
+  if (copyTextToClipboard(ta.value)) {
+    showToast('Đã sao chép dữ liệu JSON!');
+  }
+}
+
+function restoreFromJson() {
+  const ta = document.getElementById('backup-json-area');
+  if (!ta) return;
+  try {
+    const parsed = JSON.parse(ta.value);
+    if (!parsed || !Array.isArray(parsed.groups)) {
+      showToast('Dữ liệu JSON không hợp lệ!');
+      return;
+    }
+    appData = { ...appData, ...parsed };
+    saveData();
+    closeModal();
+    goBackToGroups();
+    showToast('Khôi phục dữ liệu thành công!');
+  } catch (e) {
+    showToast('Lỗi định dạng JSON, vui lòng kiểm tra lại!');
+  }
+}
+
+// ==================== RENDER CHÍNH ====================
+
+function render() {
+  const container = document.getElementById('screen-container');
+  if (!container) return;
+
+  if (state.currentScreen === 'groups') {
+    container.innerHTML = renderGroupsScreen();
+  } else if (state.currentScreen === 'groupForm') {
+    container.innerHTML = renderGroupFormScreen();
+    setTimeout(() => {
+      const input = document.getElementById('group-name-input');
+      if (input) input.focus();
+    }, 50);
+  } else if (state.currentScreen === 'farmers') {
+    container.innerHTML = renderFarmersScreen();
+  } else if (state.currentScreen === 'weighing') {
+    container.innerHTML = renderWeighingScreen();
+    if (state.weighMode === 'grid') {
+      setTimeout(() => {
+        const activeEl = document.querySelector('.active-cell');
+        if (activeEl) {
+          activeEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }, 30);
+    }
+  }
+}
+
+// ==================== MÀN HÌNH 1: DANH SÁCH NHÓM / GHE / XE ====================
+
+function renderGroupsScreen() {
+  const q = state.searchQuery.trim().toLowerCase();
+  const filteredGroups = q
+    ? appData.groups.filter(g =>
+        (g.name || '').toLowerCase().includes(q) ||
+        (g.phone || '').toLowerCase().includes(q) ||
+        (g.createdAt || '').includes(q)
+      )
+    : appData.groups;
+
+  const groupedByDate = {};
+  filteredGroups.forEach(g => {
+    const d = g.createdAt || getTodayFormatted();
+    if (!groupedByDate[d]) groupedByDate[d] = [];
+    groupedByDate[d].push(g);
+  });
+
+  const dateKeys = Object.keys(groupedByDate);
+
+  let bodyHtml = '';
+  if (appData.groups.length === 0) {
+    bodyHtml = `
+      <div class="flex-1 flex flex-col items-center justify-center px-6 text-center select-none">
+        <p class="text-gray-800 text-lg font-medium mb-2">Bấm vào nút</p>
+        <div class="flex items-center justify-center gap-1.5 text-[#C8105B] text-2xl font-extrabold my-1">
+          <span>(</span>
+          <i class="fa-solid fa-circle-plus"></i>
+          <span>Thêm)</span>
+        </div>
+        <p class="text-gray-800 text-lg font-medium mt-2">Phía trên bên phải để thêm</p>
+        <p class="text-[#C8105B] text-xl font-extrabold tracking-wide mt-1">GHE, XE</p>
+        
+        <button onclick="createSampleData()" class="mt-10 px-4 py-2.5 bg-white border border-gray-300 rounded-full text-xs font-bold text-gray-700 shadow-sm active:bg-gray-100">
+          <i class="fa-solid fa-wand-magic-sparkles text-amber-500 mr-1.5"></i> Nạp dữ liệu mẫu (ghe moi)
+        </button>
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      ${appData.groups.length >= 2 ? `
+        <div class="px-3 pt-2.5 pb-1 shrink-0">
+          <div class="relative">
+            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+            <input type="text" value="${escapeHtml(state.searchQuery)}" oninput="updateGroupSearch(this.value)"
+              placeholder="Tìm tên ghe, xe, SĐT hoặc ngày..."
+              class="w-full bg-white border border-gray-300 rounded-xl pl-9 pr-8 py-2 text-sm font-medium focus:border-[#0A2472] focus:outline-none">
+            ${state.searchQuery ? `
+              <button onclick="updateGroupSearch('')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+                <i class="fa-solid fa-circle-xmark"></i>
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="flex-1 overflow-y-auto custom-scroll p-3 space-y-4 pb-20" onclick="closeAnyMenu()">
+    `;
+
+    if (dateKeys.length === 0) {
+      bodyHtml += `
+        <div class="text-center py-12 text-gray-500 font-medium text-sm">
+          Không tìm thấy ghe/xe phù hợp với "${escapeHtml(state.searchQuery)}"
+        </div>
+      `;
+    }
+
+    dateKeys.forEach(dateStr => {
+      const groupsInDay = groupedByDate[dateStr];
+      let dayTotalWeight = 0;
+      let dayTotalBags = 0;
+
+      let cardsHtml = '';
+      groupsInDay.forEach(grp => {
+        const st = calcGroupStats(grp);
+        dayTotalWeight += st.totalNetWeight;
+        dayTotalBags += st.totalBags;
+        const isMenuOpen = state.openMenuId === grp.id;
+
+        cardsHtml += `
+          <div class="relative bg-white border-b border-gray-200 px-3 py-2.5 flex items-center justify-between">
+            <!-- Nút menu 3 gạch đỏ bên trái -->
+            <button onclick="toggleItemMenu(event, '${grp.id}')" class="w-10 h-12 flex items-center justify-center text-[#C8105B] text-xl rounded-lg active:bg-rose-50 shrink-0">
+              <i class="fa-solid fa-bars-staggered"></i>
+            </button>
+
+            <!-- Menu popup Sửa / Chia sẻ / Email / Xóa -->
+            ${isMenuOpen ? `
+              <div onclick="event.stopPropagation()" class="absolute left-3 top-12 w-44 bg-[#F8F8FA] rounded-xl shadow-[0_8px_25px_rgba(0,0,0,0.28)] border border-gray-300 z-30 overflow-hidden divide-y divide-gray-200">
+                <button onclick="openEditGroup('${grp.id}')" class="w-full px-3.5 py-2.5 flex items-center gap-3 text-left font-bold text-[#006400] active:bg-gray-200 text-base">
+                  <i class="fa-solid fa-pen w-5 text-center"></i> SỬA
+                </button>
+                <button onclick="shareGroupSummary('${grp.id}')" class="w-full px-3.5 py-2.5 flex items-center gap-3 text-left font-bold text-[#1E3A8A] active:bg-gray-200 text-base">
+                  <i class="fa-solid fa-share-nodes w-5 text-center"></i> Chia sẻ
+                </button>
+                <button onclick="emailGroupSummary('${grp.id}')" class="w-full px-3.5 py-2.5 flex items-center gap-3 text-left font-bold text-[#DC2626] active:bg-gray-200 text-base">
+                  <i class="fa-solid fa-envelope w-5 text-center"></i> Email
+                </button>
+                <button onclick="confirmDeleteGroup('${grp.id}')" class="w-full px-3.5 py-2.5 flex items-center gap-3 text-left font-bold text-[#C8105B] active:bg-gray-200 text-base">
+                  <i class="fa-solid fa-trash-can w-5 text-center"></i> XÓA
+                </button>
+              </div>
+            ` : ''}
+
+            <!-- Thông tin chính ở giữa -->
+            <div class="flex-1 px-2 min-w-0 cursor-pointer" onclick="openGroup('${grp.id}')">
+              <div class="bg-[#F2F2F7] rounded-md py-1 px-2 text-center mb-1.5 flex items-center justify-center gap-1.5">
+                <span class="font-extrabold italic text-gray-900 text-base truncate">${escapeHtml(grp.name)}</span>
+                <span class="text-[11px] font-bold text-gray-500 shrink-0">(${(grp.farmers || []).length} hộ)</span>
+              </div>
+              <div class="flex items-center justify-between text-sm border-b border-gray-100 pb-0.5">
+                <span class="font-bold text-gray-800">KL:</span>
+                <div>
+                  <span class="font-extrabold text-[#C8105B] text-base">${fmtWeight(st.totalNetWeight)}</span>
+                  <span class="font-bold text-gray-600 text-xs ml-1">KG</span>
+                </div>
+              </div>
+              <div class="flex items-center justify-between text-sm border-b border-gray-100 py-0.5">
+                <span class="font-bold text-gray-800">L.Cân:</span>
+                <div>
+                  <span class="font-extrabold text-gray-900 text-base">${st.totalBags}</span>
+                  <span class="font-bold text-gray-600 text-xs ml-1">LẦN</span>
+                </div>
+              </div>
+              <div class="flex items-center justify-between pt-1 text-gray-700 text-sm font-semibold">
+                <div class="flex items-center gap-2">
+                  <i class="fa-solid fa-mobile-screen-button text-gray-800"></i>
+                  <span class="tracking-wider text-slate-700">${escapeHtml(fmtPhone(grp.phone))}</span>
+                </div>
+                ${grp.phone && grp.phone.trim() ? `
+                  <a href="tel:${escapeHtml(grp.phone.replace(/\s+/g, ''))}" onclick="event.stopPropagation()"
+                     class="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold active:bg-emerald-200">
+                    <i class="fa-solid fa-phone text-[10px] mr-0.5"></i> Gọi
+                  </a>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Nút Mở màu vàng bên phải -->
+            <button onclick="openGroup('${grp.id}')" class="btn-open-yellow px-4 py-2 rounded-full text-base ml-1 shrink-0">
+              Mở
+            </button>
+          </div>
+        `;
+      });
+
+      bodyHtml += `
+        <div class="rounded-2xl overflow-hidden shadow-md border border-gray-300 bg-white">
+          <div class="bg-[#E8831E] px-3.5 py-2 flex items-center justify-between text-gray-900 font-extrabold">
+            <div class="flex items-center gap-2">
+              <i class="fa-regular fa-calendar-days text-white text-lg"></i>
+              <span class="text-base">Ngày ${dateStr}</span>
+            </div>
+            <span class="text-white text-base">(${groupsInDay.length})</span>
+          </div>
+
+          <div>${cardsHtml}</div>
+
+          <div class="bg-[#E5E5EA] px-3.5 py-2 space-y-1.5 border-t border-gray-300">
+            <div class="flex items-center justify-between border-b border-gray-300 pb-1">
+              <div class="flex items-center gap-2 font-extrabold text-gray-900 text-base">
+                <i class="fa-solid fa-scale-balanced text-[#C8105B]"></i>
+                <span>T.KLượng:</span>
+              </div>
+              <div>
+                <span class="font-extrabold text-[#C8105B] text-lg">${fmtWeight(dayTotalWeight)}</span>
+                <span class="font-bold text-gray-700 text-xs ml-1">KG</span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2 font-extrabold text-gray-900 text-base">
+                <i class="fa-solid fa-bag-shopping text-[#C8105B]"></i>
+                <span>T.Lần cân:</span>
+              </div>
+              <div>
+                <span class="font-extrabold text-gray-900 text-lg">${dayTotalBags}</span>
+                <span class="font-bold text-gray-700 text-xs ml-1">LẦN</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    });
+
+    bodyHtml += `</div>`;
+  }
+
+  return `
+    <header class="bg-[#0A2472] text-white px-3 py-2.5 flex items-center justify-between shrink-0 shadow-md z-20">
+      <div class="flex items-center gap-2.5">
+        <button onclick="toggleDrawer()" class="w-9 h-9 flex items-center justify-center rounded-lg active:bg-white/10 text-xl">
+          <i class="fa-solid fa-bars"></i>
+        </button>
+        <h1 class="font-extrabold text-lg tracking-wide">NHÓM / GHE / XE</h1>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="toggleSound()" title="Bật/Tắt âm thanh" class="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center text-sm active:bg-white/20">
+          <i class="fa-solid ${appData.soundEnabled ? 'fa-volume-high text-[#F5F536]' : 'fa-volume-xmark text-gray-300'}"></i>
+        </button>
+        <button onclick="openAddGroup()" class="btn-crimson px-5 py-1.5 rounded-full text-base shadow">
+          Thêm
+        </button>
+      </div>
+    </header>
+
+    ${state.showDrawer ? renderSideDrawer() : ''}
+
+    ${bodyHtml}
+  `;
+}
+
+function updateGroupSearch(val) {
+  state.searchQuery = val;
+  render();
+}
+
+function renderSideDrawer() {
+  return `
+    <div class="fixed inset-0 bg-black/50 z-40 flex" onclick="toggleDrawer()">
+      <div class="w-72 bg-white h-full shadow-2xl flex flex-col" onclick="event.stopPropagation()">
+        <div class="bg-[#0A2472] text-white p-5">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-full bg-[#F5F536] text-[#0A2472] flex items-center justify-center text-xl font-black">
+              <i class="fa-solid fa-wheat-awn"></i>
+            </div>
+            <div>
+              <h2 class="font-extrabold text-lg">CÂN LÚA PRO</h2>
+              <p class="text-xs text-blue-200">Sổ tay cân lúa thương lái</p>
+            </div>
+          </div>
+        </div>
+        <div class="p-3 space-y-2 flex-1 overflow-y-auto">
+          <button onclick="createSampleData()" class="w-full p-3 rounded-xl bg-amber-50 text-amber-900 font-bold text-left flex items-center gap-3 active:bg-amber-100 text-sm">
+            <i class="fa-solid fa-wand-magic-sparkles text-amber-600 w-5 text-center"></i>
+            <span>Nạp dữ liệu mẫu (ghe moi)</span>
+          </button>
+          <button onclick="openSettingsModal()" class="w-full p-3 rounded-xl bg-blue-50 text-blue-900 font-bold text-left flex items-center gap-3 active:bg-blue-100 text-sm">
+            <i class="fa-solid fa-sliders text-blue-600 w-5 text-center"></i>
+            <span>Cài đặt trừ bì & ngưỡng cảnh báo</span>
+          </button>
+          <button onclick="openBackupRestoreModal()" class="w-full p-3 rounded-xl bg-emerald-50 text-emerald-900 font-bold text-left flex items-center gap-3 active:bg-emerald-100 text-sm">
+            <i class="fa-solid fa-database text-emerald-600 w-5 text-center"></i>
+            <span>Sao lưu / Khôi phục (JSON)</span>
+          </button>
+          <button onclick="confirmClearAllData()" class="w-full p-3 rounded-xl bg-rose-50 text-rose-800 font-bold text-left flex items-center gap-3 active:bg-rose-100 text-sm">
+            <i class="fa-solid fa-trash-can text-rose-600 w-5 text-center"></i>
+            <span>Xóa toàn bộ dữ liệu</span>
+          </button>
+        </div>
+        <div class="p-4 border-t text-xs text-gray-500 text-center">
+          Dữ liệu tự động lưu bền vững trên máy
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// ==================== MÀN HÌNH 2: THÊM / SỬA GHE / XE ====================
+
+function renderGroupFormScreen() {
+  const isEdit = !!state.editingGroupId;
+  const grp = isEdit ? appData.groups.find(g => g.id === state.editingGroupId) : null;
+  const nameVal = grp ? grp.name : '';
+  const phoneVal = grp ? grp.phone : '';
+
+  return `
+    <header class="bg-[#005A00] text-white px-3 py-2.5 flex items-center justify-between shrink-0 shadow-md">
+      <div class="flex items-center gap-3">
+        <button onclick="goBackToGroups()" class="back-tag-btn h-8 flex items-center justify-center font-bold">
+          <i class="fa-solid fa-xmark text-sm text-[#005A00]"></i>
+        </button>
+        <h1 class="font-extrabold text-lg">${isEdit ? 'Sửa Ghe/Xe' : 'Thêm Ghe/Xe'}</h1>
+      </div>
+      <button onclick="submitGroupForm()" class="btn-open-yellow px-4 py-1.5 rounded-full text-base flex items-center gap-1.5">
+        <i class="fa-solid fa-floppy-disk"></i> Lưu
+      </button>
+    </header>
+
+    <div class="flex-1 overflow-y-auto p-4 space-y-4">
+      <div>
+        <label class="block text-[#C8105B] font-extrabold text-base mb-1.5">Tên Ghe hoặc Xe</label>
+        <input id="group-name-input" type="text" maxlength="30" value="${escapeHtml(nameVal)}"
+          oninput="updateCharCount('group-name-input', 'name-counter', 30)"
+          placeholder="Tên Ghe hoặc tên Xe"
+          class="w-full bg-white border-2 border-[#C8105B] rounded-xl px-3.5 py-3 text-lg font-semibold text-gray-900 focus:outline-none">
+        <div class="flex justify-between text-xs text-gray-600 mt-1 px-1 font-medium">
+          <span>Nhập tên Ghe hoặc tên Xe</span>
+          <span id="name-counter">${nameVal.length}/30</span>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-[#0A2472] font-extrabold text-base mb-1.5">Điện thoại</label>
+        <input id="group-phone-input" type="tel" maxlength="15" value="${escapeHtml(phoneVal)}"
+          oninput="updateCharCount('group-phone-input', 'phone-counter', 15)"
+          placeholder="Có thể để trống"
+          class="w-full bg-white border border-gray-400 rounded-xl px-3.5 py-3 text-lg font-semibold text-gray-900 focus:border-[#0A2472] focus:outline-none">
+        <div class="flex justify-between text-xs text-gray-600 mt-1 px-1 font-medium">
+          <span>Điện thoại liên hệ</span>
+          <span id="phone-counter">${phoneVal.length}/15</span>
+        </div>
+      </div>
+
+      <div class="text-[#C8105B] text-sm font-medium space-y-1 pt-1">
+        <p class="font-bold">(*) Chú ý:</p>
+        <p class="pl-3">- Ghe, Xe: không được bỏ trống</p>
+        <p class="pl-3">- Điện thoại: có thể bỏ trống</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4 pt-4">
+        <button onclick="goBackToGroups()" class="bg-[#E5E5EA] border border-gray-300 text-gray-800 font-bold py-3 rounded-xl flex items-center justify-center gap-2 text-base active:bg-gray-300">
+          <i class="fa-solid fa-xmark text-[#C8105B]"></i> Thoát
+        </button>
+        <button onclick="submitGroupForm()" class="btn-open-yellow py-3 rounded-xl flex items-center justify-center gap-2 text-base">
+          <i class="fa-solid fa-floppy-disk"></i> Lưu lại
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function updateCharCount(inputId, counterId, max) {
+  const inp = document.getElementById(inputId);
+  const cnt = document.getElementById(counterId);
+  if (inp && cnt) {
+    cnt.textContent = `${inp.value.length}/${max}`;
+  }
+}
+
+// ==================== MÀN HÌNH 3: DANH SÁCH NÔNG DÂN TRONG GHE / XE ====================
+
+function renderFarmersScreen() {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  if (!grp) {
+    state.currentScreen = 'groups';
+    return renderGroupsScreen();
+  }
+
+  const grpStats = calcGroupStats(grp);
+  const farmers = grp.farmers || [];
+
+  let contentHtml = '';
+  if (farmers.length === 0) {
+    contentHtml = `
+      <div class="flex-1 flex flex-col items-center justify-center px-6 text-center select-none">
+        <p class="text-gray-800 text-lg font-medium mb-2">Bấm vào nút</p>
+        <div class="flex items-center justify-center gap-1.5 text-[#C8105B] text-2xl font-extrabold my-1">
+          <span>(</span>
+          <i class="fa-solid fa-circle-plus"></i>
+          <span>Thêm)</span>
+        </div>
+        <p class="text-gray-800 text-lg font-medium mt-2">Phía trên bên phải để thêm</p>
+        <p class="text-[#C8105B] text-xl font-extrabold mt-1">Bảng tính, Nông dân</p>
+      </div>
+    `;
+  } else {
+    contentHtml = `<div class="flex-1 overflow-y-auto custom-scroll p-3 space-y-4 pb-20" onclick="closeAnyMenu()">`;
+
+    farmers.forEach(farmer => {
+      const st = calcFarmerStats(farmer);
+      const isMenuOpen = state.openMenuId === farmer.id;
+
+      contentHtml += `
+        <div class="relative rounded-2xl overflow-hidden shadow-md border border-gray-300 bg-white">
+          <div class="bg-[#E8831E] px-3 py-2 flex items-center justify-between">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <button onclick="toggleItemMenu(event, '${farmer.id}')" class="w-8 h-8 flex items-center justify-center text-white text-lg rounded active:bg-black/10 shrink-0">
+                <i class="fa-solid fa-bars-staggered"></i>
+              </button>
+              <div class="min-w-0 cursor-pointer" onclick="openFarmerWeighing('${farmer.id}')">
+                <div class="flex items-center gap-1.5 text-white font-extrabold italic text-base truncate">
+                  <i class="fa-solid fa-circle-user"></i>
+                  <span class="truncate">${escapeHtml(farmer.name)}</span>
+                  <span class="not-italic text-xs bg-black/20 px-1.5 py-0.5 rounded-full font-bold">${st.bagCount} bao</span>
+                </div>
+                <div class="flex items-center gap-1.5 text-gray-900 font-bold text-xs mt-0.5">
+                  <i class="fa-regular fa-calendar"></i>
+                  <span>${farmer.createdAt || grp.createdAt}</span>
+                </div>
+              </div>
+            </div>
+
+            <button onclick="openFarmerWeighing('${farmer.id}')" class="btn-open-yellow px-4 py-1.5 rounded-full text-base shrink-0">
+              Mở
+            </button>
+          </div>
+
+          ${isMenuOpen ? `
+            <div onclick="event.stopPropagation()" class="absolute left-3 top-12 w-44 bg-white rounded-xl shadow-2xl border border-gray-300 z-30 overflow-hidden divide-y divide-gray-200">
+              <button onclick="openEditFarmerModal('${farmer.id}')" class="w-full px-3.5 py-2.5 flex items-center gap-3 text-left font-bold text-[#006400] active:bg-gray-100 text-sm">
+                <i class="fa-solid fa-pen w-4 text-center"></i> Sửa tên / Giá
+              </button>
+              <button onclick="shareFarmerTicket('${farmer.id}')" class="w-full px-3.5 py-2.5 flex items-center gap-3 text-left font-bold text-[#1E3A8A] active:bg-gray-100 text-sm">
+                <i class="fa-solid fa-share-nodes w-4 text-center"></i> Chia sẻ phiếu
+              </button>
+              <button onclick="confirmDeleteFarmer('${farmer.id}')" class="w-full px-3.5 py-2.5 flex items-center gap-3 text-left font-bold text-[#C8105B] active:bg-gray-100 text-sm">
+                <i class="fa-solid fa-trash-can w-4 text-center"></i> XÓA
+              </button>
+            </div>
+          ` : ''}
+
+          <div class="divide-y divide-gray-200 text-sm cursor-pointer" onclick="openFarmerWeighing('${farmer.id}')">
+            <div class="px-3.5 py-1.5 flex items-center justify-between">
+              <div class="flex items-center gap-2 font-bold text-gray-800">
+                <i class="fa-solid fa-scale-balanced w-4 text-center text-gray-700"></i>
+                <span>KLượng:</span>
+              </div>
+              <div>
+                <span class="font-extrabold text-[#C8105B] text-base">${fmtWeight(st.netWeight)}</span>
+                <span class="font-bold text-gray-600 text-xs ml-1.5">KG</span>
+              </div>
+            </div>
+
+            <div class="px-3.5 py-1.5 flex items-center justify-between bg-gray-50/60">
+              <div class="flex items-center gap-2 font-bold text-gray-800">
+                <i class="fa-solid fa-tag w-4 text-center text-gray-700"></i>
+                <span>Đơn giá:</span>
+              </div>
+              <div>
+                <span class="font-extrabold text-[#C8105B] text-base">${fmtMoney(st.unitPrice)}</span>
+                <span class="font-bold text-gray-600 text-xs ml-2">Đ</span>
+              </div>
+            </div>
+
+            <div class="px-3.5 py-1.5 flex items-center justify-between">
+              <div class="flex items-center gap-2 font-bold text-gray-800">
+                <i class="fa-solid fa-sack-dollar w-4 text-center text-gray-700"></i>
+                <span>Thành tiền:</span>
+              </div>
+              <div>
+                <span class="font-extrabold text-[#C8105B] text-base">${fmtMoney(st.totalAmount)}</span>
+                <span class="font-bold text-gray-600 text-xs ml-2">Đ</span>
+              </div>
+            </div>
+
+            <div class="px-3.5 py-1.5 flex items-center justify-between bg-gray-50/60">
+              <div class="flex items-center gap-2 font-bold text-gray-800">
+                <i class="fa-solid fa-money-bill-wave w-4 text-center text-gray-700"></i>
+                <span>Đã trả:</span>
+              </div>
+              <div>
+                <span class="font-extrabold text-gray-900 text-base">${fmtMoney(st.paidAmount)}</span>
+                <span class="font-bold text-gray-600 text-xs ml-2">Đ</span>
+              </div>
+            </div>
+
+            <div class="px-3.5 py-1.5 flex items-center justify-between">
+              <div class="flex items-center gap-2 font-extrabold text-gray-900">
+                <i class="fa-solid fa-hand-holding-dollar w-4 text-center text-gray-800"></i>
+                <span>CÒN LẠI:</span>
+              </div>
+              <div>
+                <span class="font-extrabold text-gray-900 text-base">${fmtMoney(st.remainingAmount)}</span>
+                <span class="font-bold text-gray-600 text-xs ml-2">Đ</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    });
+
+    contentHtml += `
+      <div class="rounded-2xl overflow-hidden shadow-md border border-gray-300 bg-white">
+        <div class="bg-[#C8105B] text-white px-3.5 py-2 flex items-center justify-between font-extrabold">
+          <i class="fa-solid fa-angles-right"></i>
+          <span class="text-base tracking-wide">TỔNG CỘNG</span>
+          <span>(${farmers.length})</span>
+        </div>
+        <div class="divide-y divide-gray-200 text-sm">
+          <div class="px-3.5 py-2 flex items-center justify-between">
+            <div class="flex items-center gap-2 font-bold text-gray-800">
+              <i class="fa-solid fa-scale-balanced w-4 text-center"></i>
+              <span>KLượng:</span>
+            </div>
+            <div>
+              <span class="font-extrabold text-[#C8105B] text-base">${fmtWeight(grpStats.totalNetWeight)}</span>
+              <span class="font-bold text-gray-600 text-xs ml-1.5">KG</span>
+            </div>
+          </div>
+          <div class="px-3.5 py-2 flex items-center justify-between bg-gray-50/60">
+            <div class="flex items-center gap-2 font-bold text-gray-800">
+              <i class="fa-solid fa-sack-dollar w-4 text-center"></i>
+              <span>Thành tiền:</span>
+            </div>
+            <div>
+              <span class="font-extrabold text-[#C8105B] text-base">${fmtMoney(grpStats.totalAmount)}</span>
+              <span class="font-bold text-gray-600 text-xs ml-2">Đ</span>
+            </div>
+          </div>
+          <div class="px-3.5 py-2 flex items-center justify-between">
+            <div class="flex items-center gap-2 font-bold text-gray-800">
+              <i class="fa-solid fa-money-bill-wave w-4 text-center"></i>
+              <span>Đã trả:</span>
+            </div>
+            <div>
+              <span class="font-extrabold text-gray-900 text-base">${fmtMoney(grpStats.totalPaid)}</span>
+              <span class="font-bold text-gray-600 text-xs ml-2">Đ</span>
+            </div>
+          </div>
+          <div class="px-3.5 py-2 flex items-center justify-between bg-gray-50/60">
+            <div class="flex items-center gap-2 font-extrabold text-gray-900">
+              <i class="fa-solid fa-hand-holding-dollar w-4 text-center"></i>
+              <span>CÒN LẠI:</span>
+            </div>
+            <div>
+              <span class="font-extrabold text-gray-900 text-base">${fmtMoney(grpStats.totalRemaining)}</span>
+              <span class="font-bold text-gray-600 text-xs ml-2">Đ</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    contentHtml += `</div>`;
+  }
+
+  return `
+    <header class="bg-[#0A2472] text-white px-2.5 py-2 flex items-center justify-between gap-2 shrink-0 shadow-md z-20">
+      <button onclick="goBackToGroups()" class="back-tag-btn h-8 flex items-center justify-center shrink-0">
+        <i class="fa-solid fa-xmark text-sm font-bold"></i>
+      </button>
+
+      <div class="flex-1 flex flex-col items-center min-w-0">
+        <div class="flex items-center gap-1.5 text-sm font-bold truncate max-w-full">
+          <i class="fa-solid fa-ship text-xs text-blue-200"></i>
+          <span class="truncate">${escapeHtml(grp.name)}</span>
+        </div>
+        <div class="bg-white text-gray-900 font-extrabold italic text-sm px-4 py-0.5 rounded-full w-full max-w-[205px] text-center mt-0.5 shadow-inner">
+          ${fmtWeight(grpStats.totalNetWeight)} kg / ${grpStats.totalBags}
+        </div>
+      </div>
+
+      <button onclick="openAddFarmerModal()" class="btn-crimson px-4 py-1.5 rounded-full text-base shrink-0 shadow">
+        Thêm
+      </button>
+    </header>
+
+    ${contentHtml}
+  `;
+}
+
+// ==================== MÀN HÌNH 4: CHI TIẾT CÂN LÚA & KẾT QUẢ ====================
+
+function renderWeighingScreen() {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!grp || !farmer) {
+    state.currentScreen = 'farmers';
+    return renderFarmersScreen();
+  }
+
+  const st = calcFarmerStats(farmer);
+  const isGridMode = state.weighMode === 'grid';
+
+  return `
+    <header class="bg-[#0A2472] text-white px-2.5 py-2 flex items-center justify-between gap-2 shrink-0 shadow-md z-20">
+      <button onclick="goBackToFarmers()" class="back-tag-btn h-8 flex items-center justify-center shrink-0">
+        <i class="fa-solid fa-xmark text-sm font-bold"></i>
+      </button>
+
+      <div class="flex-1 flex flex-col items-center min-w-0">
+        <div class="flex items-center gap-1.5 text-sm font-bold truncate max-w-full">
+          <i class="fa-solid fa-circle-user text-xs"></i>
+          <span class="truncate">${escapeHtml(farmer.name)}</span>
+        </div>
+        <div id="header-live-summary" class="bg-[#F5F536] text-gray-900 border border-gray-900 font-extrabold italic text-sm px-4 py-0.5 rounded-full w-full max-w-[215px] text-center mt-0.5 shadow">
+          ${fmtWeightFixed(st.rawWeight)} kg / ${st.bagCount}
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        ${isGridMode ? `
+          <button onclick="toggleSound()" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-xs">
+            <i class="fa-solid ${appData.soundEnabled ? 'fa-volume-high text-[#F5F536]' : 'fa-volume-xmark text-gray-300'}"></i>
+          </button>
+          <button onclick="switchWeighMode('result')" class="bg-white text-gray-900 border border-gray-300 font-extrabold px-3.5 py-1.5 rounded-full text-sm flex items-center gap-1.5 shadow active:bg-gray-200">
+            <i class="fa-solid fa-lock text-xs"></i> Xem
+          </button>
+        ` : `
+          <button onclick="switchWeighMode('grid')" class="btn-crimson px-3.5 py-1.5 rounded-full text-sm flex items-center gap-1.5 shadow">
+            <i class="fa-solid fa-lock text-xs"></i> Mở
+          </button>
+        `}
+      </div>
+    </header>
+
+    ${isGridMode ? renderWeighGridAndKeypad(farmer) : renderFarmerResultView(farmer, st)}
+  `;
+}
+
+function renderWeighGridAndKeypad(farmer) {
+  const weights = farmer.weights || [];
+  const { abnormalMap } = analyzeAbnormalWeights(weights);
+
+  const highestFilledIdx = weights.reduce((max, w, i) => (w > 0 ? i : max), -1);
+  const effectiveMaxIdx = Math.max(highestFilledIdx, state.activeCellIndex);
+  const tableCount = Math.max(1, Math.floor(effectiveMaxIdx / 25) + 1);
+
+  let tablesHtml = '';
+
+  for (let t = 0; t < tableCount; t++) {
+    const startIdx = t * 25;
+    let colTotals = [0, 0, 0, 0, 0];
+    let tableTotal = 0;
+
+    let rowsHtml = '';
+    for (let r = 0; r < 5; r++) {
+      let cellsHtml = '';
+      for (let c = 0; c < 5; c++) {
+        const offsetInTable = appData.verticalInput ? (c * 5 + r) : (r * 5 + c);
+        const globalIdx = startIdx + offsetInTable;
+        const val = weights[globalIdx];
+
+        if (typeof val === 'number' && val > 0) {
+          colTotals[c] += val;
+          tableTotal += val;
+        }
+
+        const isActive = state.activeCellIndex === globalIdx;
+        const warnReason = abnormalMap[globalIdx];
+
+        let displayVal = '';
+        if (isActive && state.currentDigitBuffer.length > 0) {
+          displayVal = state.currentDigitBuffer + '_';
+        } else if (typeof val === 'number' && val > 0) {
+          displayVal = val.toFixed(1);
+        }
+
+        cellsHtml += `
+          <div onclick="selectWeighCell(${globalIdx})"
+               class="weigh-cell h-9 bg-white border border-gray-300 rounded-md flex items-center justify-center font-extrabold text-base text-gray-900 cursor-pointer ${isActive ? 'active-cell' : ''} ${warnReason ? 'warning-cell' : ''}">
+            ${displayVal}
+            ${warnReason ? `<span class="absolute -top-1 -right-1 text-[9px] text-amber-600"><i class="fa-solid fa-triangle-exclamation"></i></span>` : ''}
+          </div>
+        `;
+      }
+      rowsHtml += `<div class="grid grid-cols-5 gap-1.5">${cellsHtml}</div>`;
+    }
+
+    let colTotalsHtml = colTotals.map(ct => `
+      <div class="h-8 bg-[#F5F536] border border-amber-300 rounded flex items-center justify-center font-extrabold text-xs text-gray-900">
+        ${ct.toFixed(1)}
+      </div>
+    `).join('');
+
+    tablesHtml += `
+      <div class="bg-white rounded-xl shadow-sm border border-gray-300 overflow-hidden mb-3">
+        <div class="bg-[#E8831E] text-gray-900 font-extrabold text-center py-1 text-base tracking-wide">
+          BẢNG ${t + 1}
+        </div>
+        <div class="p-2 space-y-1.5">
+          <div class="grid grid-cols-5 gap-1.5 text-center font-extrabold text-[#C8105B] text-sm">
+            <div>C1</div><div>C2</div><div>C3</div><div>C4</div><div>C5</div>
+          </div>
+          ${rowsHtml}
+          <div class="grid grid-cols-5 gap-1.5 pt-1">
+            ${colTotalsHtml}
+          </div>
+          <div class="text-center font-extrabold text-[#C8105B] text-lg pt-0.5">
+            ${tableTotal.toFixed(1)}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  const activeHasValue = weights[state.activeCellIndex] > 0;
+
+  return `
+    <div class="flex-1 overflow-y-auto custom-scroll p-2.5 bg-[#F2F2F7]">
+      ${tablesHtml}
+      <div class="flex items-center justify-between text-xs text-gray-600 px-1 pb-2 gap-2">
+        <span>
+          ${state.plus100Mode
+            ? '<b class="text-[#C8105B]">Đang bật +100kg:</b> Nhập 4 số (VD: 1025 &rarr; 102.5kg)'
+            : 'Nhập 3 số &lt; 100kg (VD: 562 &rarr; 56.2kg)'}
+        </span>
+        <button onclick="toggleInputDirection()" class="text-[#0A2472] font-bold underline shrink-0">
+          ${appData.verticalInput ? 'Dọc C1-C5' : 'Ngang'}
+        </button>
+      </div>
+    </div>
+
+    <div class="bg-gray-200 px-2 py-1 flex items-center justify-between border-t border-gray-300 text-xs shrink-0">
+      <button onclick="togglePlus100Mode()"
+        class="px-2.5 py-1 rounded-lg font-extrabold border transition ${state.plus100Mode ? 'bg-[#C8105B] text-white border-[#C8105B]' : 'bg-white text-gray-700 border-gray-300'}">
+        ${state.plus100Mode ? '✓ Bao ≥ 100kg (4 số)' : '+100kg (4 số)'}
+      </button>
+
+      <div class="flex items-center gap-1.5">
+        ${activeHasValue ? `
+          <button onclick="clearCurrentActiveCell()" class="px-2.5 py-1 rounded-lg bg-rose-100 text-[#C8105B] border border-rose-300 font-bold active:bg-rose-200">
+            <i class="fa-solid fa-eraser mr-1"></i>Xóa ô #${state.activeCellIndex + 1}
+          </button>
+        ` : `
+          <span class="text-gray-500 font-semibold">Ô đang chọn: #${state.activeCellIndex + 1}</span>
+        `}
+      </div>
+    </div>
+
+    <div class="bg-[#D1D5DB] p-1.5 pb-2 shrink-0 select-none">
+      <div class="grid grid-cols-3 gap-1.5">
+        <button onclick="pressKeypad('1')" class="numpad-btn h-11 flex flex-col items-center justify-center">
+          <span class="text-xl font-bold text-gray-900 leading-none">1</span>
+          <span class="text-[9px] text-transparent leading-none mt-0.5">.</span>
+        </button>
+        <button onclick="pressKeypad('2')" class="numpad-btn h-11 flex flex-col items-center justify-center">
+          <span class="text-xl font-bold text-gray-900 leading-none">2</span>
+          <span class="text-[9px] font-bold text-gray-500 tracking-widest leading-none mt-0.5">ABC</span>
+        </button>
+        <button onclick="pressKeypad('3')" class="numpad-btn h-11 flex flex-col items-center justify-center">
+          <span class="text-xl font-bold text-gray-900 leading-none">3</span>
+          <span class="text-[9px] font-bold text-gray-500 tracking-widest leading-none mt-0.5">DEF</span>
+        </button>
+
+        <button onclick="pressKeypad('4')" class="numpad-btn h-11 flex flex-col items-center justify-center">
+          <span class="text-xl font-bold text-gray-900 leading-none">4</span>
+          <span class="text-[9px] font-bold text-gray-500 tracking-widest leading-none mt-0.5">GHI</span>
+        </button>
+        <button onclick="pressKeypad('5')" class="numpad-btn h-11 flex flex-col items-center justify-center">
+          <span class="text-xl font-bold text-gray-900 leading-none">5</span>
+          <span class="text-[9px] font-bold text-gray-500 tracking-widest leading-none mt-0.5">JKL</span>
+        </button>
+        <button onclick="pressKeypad('6')" class="numpad-btn h-11 flex flex-col items-center justify-center">
+          <span class="text-xl font-bold text-gray-900 leading-none">6</span>
+          <span class="text-[9px] font-bold text-gray-500 tracking-widest leading-none mt-0.5">MNO</span>
+        </button>
+
+        <button onclick="pressKeypad('7')" class="numpad-btn h-11 flex flex-col items-center justify-center">
+          <span class="text-xl font-bold text-gray-900 leading-none">7</span>
+          <span class="text-[9px] font-bold text-gray-500 tracking-widest leading-none mt-0.5">PQRS</span>
+        </button>
+        <button onclick="pressKeypad('8')" class="numpad-btn h-11 flex flex-col items-center justify-center">
+          <span class="text-xl font-bold text-gray-900 leading-none">8</span>
+          <span class="text-[9px] font-bold text-gray-500 tracking-widest leading-none mt-0.5">TUV</span>
+        </button>
+        <button onclick="pressKeypad('9')" class="numpad-btn h-11 flex flex-col items-center justify-center">
+          <span class="text-xl font-bold text-gray-900 leading-none">9</span>
+          <span class="text-[9px] font-bold text-gray-500 tracking-widest leading-none mt-0.5">WXYZ</span>
+        </button>
+
+        <button onclick="switchWeighMode('result')" class="h-11 rounded-md bg-[#0A2472] text-white font-extrabold text-xs flex items-center justify-center active:opacity-90 shadow">
+          KẾT QUẢ
+        </button>
+        <button onclick="pressKeypad('0')" class="numpad-btn h-11 flex items-center justify-center">
+          <span class="text-xl font-bold text-gray-900">0</span>
+        </button>
+        <button onclick="pressBackspace()" class="h-11 rounded-md bg-gray-100 border border-gray-300 flex items-center justify-center text-gray-800 text-xl active:bg-gray-300">
+          <i class="fa-solid fa-delete-left"></i>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderFarmerResultView(farmer, st) {
+  const { abnormalList } = analyzeAbnormalWeights(farmer.weights || []);
+  const impMode = farmer.impurityMode || 'kg';
+
+  return `
+    <div class="flex-1 overflow-y-auto custom-scroll p-2.5 pb-16">
+      <div class="bg-white rounded-2xl shadow-md border border-gray-300 overflow-hidden">
+        <div class="bg-[#C8105B] text-white font-extrabold text-center py-2 text-lg tracking-wider">
+          KẾT QUẢ
+        </div>
+
+        <div class="p-3 space-y-3 divide-y divide-gray-200">
+          <div class="relative pt-1">
+            <span class="absolute -top-1.5 left-3 bg-white px-1.5 text-xs font-extrabold text-[#C8105B]">Tên nông dân</span>
+            <input type="text" value="${escapeHtml(farmer.name)}"
+              onchange="updateFarmerField('name', this.value)"
+              class="w-full border border-gray-400 rounded-xl px-3.5 py-2.5 font-bold text-gray-900 text-base focus:border-[#0A2472] focus:outline-none">
+          </div>
+
+          <div class="pt-3">
+            <label class="block font-extrabold text-gray-900 text-base mb-1">TỔNG CỘNG</label>
+            <div class="bg-[#F5F536] border border-gray-500 rounded-xl px-3.5 py-2.5 flex items-center justify-end gap-2">
+              <span id="res-raw-weight" class="font-extrabold text-gray-900 text-xl">${fmtWeightFixed(st.rawWeight)}</span>
+              <span class="font-extrabold text-[#C8105B] text-base">KG</span>
+            </div>
+            <p class="text-xs text-gray-700 mt-1 font-medium">Khối lượng chưa trừ bì</p>
+          </div>
+
+          <div class="pt-3">
+            <label class="block font-extrabold text-gray-900 text-base mb-1">Số lần cân (Bao)</label>
+            <div class="bg-[#F8F8FA] border border-gray-400 rounded-xl px-3.5 py-2.5 flex items-center justify-end gap-2.5">
+              <span class="font-extrabold text-gray-900 text-xl">${st.bagCount}</span>
+              <i class="fa-solid fa-bag-shopping text-[#C8105B] text-lg"></i>
+            </div>
+            <p class="text-xs text-[#C8105B] mt-1 font-medium">(*) QC: Nhập 3 số &lt; 100 kg</p>
+          </div>
+
+          <div class="pt-3">
+            <div class="flex items-center justify-between mb-1">
+              <label class="font-extrabold text-gray-900 text-base">Trừ bì</label>
+              <button onclick="openEditTareModal()" class="text-xs text-[#0A2472] font-bold underline">
+                Đổi quy cách bì
+              </button>
+            </div>
+            <div class="bg-[#F8F8FA] border border-gray-400 rounded-xl px-3.5 py-2.5 flex items-center justify-end gap-2">
+              <span id="res-tare-weight" class="font-extrabold text-gray-900 text-xl">${st.tareWeight.toFixed(2).replace(/\.00$/, '.0')}</span>
+              <span class="font-extrabold text-[#C8105B] text-base">KG</span>
+            </div>
+            <p class="text-xs text-[#C8105B] mt-1 font-medium">(*) Trừ bì: ${st.tarePerBag} kg/1 lần cân</p>
+          </div>
+
+          <div class="pt-3">
+            <div class="flex items-center justify-between mb-1">
+              <label class="font-extrabold text-gray-900 text-base">Trừ tạp chất</label>
+              <div class="inline-flex rounded-lg border border-gray-300 overflow-hidden text-xs font-bold">
+                <button onclick="setImpurityMode('kg')" class="px-2.5 py-0.5 ${impMode === 'kg' ? 'bg-[#0A2472] text-white' : 'bg-gray-100 text-gray-700'}">Theo KG</button>
+                <button onclick="setImpurityMode('percent')" class="px-2.5 py-0.5 ${impMode === 'percent' ? 'bg-[#0A2472] text-white' : 'bg-gray-100 text-gray-700'}">Theo %</button>
+              </div>
+            </div>
+            ${impMode === 'kg' ? `
+              <div class="bg-white border border-gray-400 rounded-xl px-3.5 py-2 flex items-center justify-end gap-2 focus-within:border-[#0A2472] focus-within:ring-2 focus-within:ring-blue-100">
+                <input type="number" step="0.1" min="0" value="${Number(farmer.impurity || 0) === 0 ? '' : farmer.impurity}" placeholder="0"
+                  oninput="updateFarmerNumericField('impurity', this.value)"
+                  class="w-full text-right font-extrabold text-gray-900 text-xl focus:outline-none bg-transparent">
+                <span class="font-extrabold text-[#C8105B] text-base shrink-0">KG</span>
+              </div>
+            ` : `
+              <div class="bg-white border border-gray-400 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 focus-within:border-[#0A2472]">
+                <span id="res-imp-calc-kg" class="text-xs font-bold text-gray-500 shrink-0">= ${st.impurityWeight} KG</span>
+                <div class="flex items-center gap-1.5 flex-1">
+                  <input type="number" step="0.1" min="0" max="100" value="${Number(farmer.impurityPercent || 0) === 0 ? '' : farmer.impurityPercent}" placeholder="0"
+                    oninput="updateFarmerNumericField('impurityPercent', this.value)"
+                    class="w-full text-right font-extrabold text-gray-900 text-xl focus:outline-none bg-transparent">
+                  <span class="font-extrabold text-[#C8105B] text-base shrink-0">%</span>
+                </div>
+              </div>
+            `}
+            <p id="res-deduct-warn" class="${st.isOverDeducted ? '' : 'hidden'} text-xs text-rose-600 font-bold mt-1">
+              <i class="fa-solid fa-circle-exclamation mr-1"></i>Cảnh báo: Trừ bì + Tạp chất đang vượt quá Tổng khối lượng!
+            </p>
+          </div>
+
+          <div class="pt-3">
+            <label class="block font-extrabold text-gray-900 text-base mb-1">Khối lượng còn lại</label>
+            <div class="bg-[#F5F536] border border-gray-500 rounded-xl px-3.5 py-2.5 flex items-center justify-end gap-2">
+              <span id="res-net-weight" class="font-extrabold text-gray-900 text-xl">${fmtWeight(st.netWeight)}</span>
+              <span class="font-extrabold text-[#C8105B] text-base">KG</span>
+            </div>
+          </div>
+
+          <div class="pt-3">
+            <label class="block font-extrabold text-gray-900 text-base mb-1">Đơn giá</label>
+            <div class="bg-white border border-gray-400 rounded-xl px-3.5 py-2 flex items-center justify-end gap-2 focus-within:border-[#0A2472] focus-within:ring-2 focus-within:ring-blue-100">
+              <input id="input-unit-price" type="text" inputmode="numeric" value="${st.unitPrice === 0 ? '' : fmtMoney(st.unitPrice)}" placeholder="0"
+                oninput="handleMoneyInput('unitPrice', this)"
+                class="w-full text-right font-extrabold text-gray-900 text-xl focus:outline-none bg-transparent">
+              <span class="font-extrabold text-[#C8105B] text-base shrink-0">Vnđ</span>
+            </div>
+          </div>
+
+          <div class="pt-3">
+            <label class="block font-extrabold text-gray-900 text-base mb-1">Thành tiền</label>
+            <div class="bg-[#F5F536] border border-gray-500 rounded-xl px-3.5 py-2.5 flex items-center justify-end gap-2">
+              <span id="res-total-amount" class="font-extrabold text-gray-900 text-xl">${fmtMoney(st.totalAmount)}</span>
+              <span class="font-extrabold text-[#C8105B] text-base">Vnđ</span>
+            </div>
+            <p class="text-xs text-gray-700 mt-1 font-medium">T.Tiền = KL Còn lại x Đơn giá</p>
+          </div>
+
+          <div class="pt-3">
+            <div class="flex items-center justify-between mb-1">
+              <label class="font-extrabold text-gray-900 text-base">Tiền đã trả</label>
+              <button onclick="payFullAmount()" class="text-xs bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full font-bold active:bg-emerald-200">
+                Trả đủ
+              </button>
+            </div>
+            <div class="bg-white border border-gray-400 rounded-xl px-3.5 py-2 flex items-center justify-end gap-2 focus-within:border-[#0A2472] focus-within:ring-2 focus-within:ring-blue-100">
+              <input id="input-paid-amount" type="text" inputmode="numeric" value="${st.paidAmount === 0 ? '' : fmtMoney(st.paidAmount)}" placeholder="0"
+                oninput="handleMoneyInput('paidAmount', this)"
+                class="w-full text-right font-extrabold text-gray-900 text-xl focus:outline-none bg-transparent">
+              <span class="font-extrabold text-[#C8105B] text-base shrink-0">Vnđ</span>
+            </div>
+          </div>
+
+          <div class="pt-3">
+            <div class="flex items-center justify-between mb-1">
+              <label class="font-extrabold text-gray-900 text-base">TIỀN CÒN LẠI</label>
+              <span id="res-payment-status" class="text-xs font-extrabold ${st.remainingAmount === 0 && st.totalAmount > 0 ? 'text-emerald-700' : (st.remainingAmount < 0 ? 'text-amber-700' : 'text-[#C8105B]')}">
+                ${st.totalAmount === 0 ? '' : (st.remainingAmount === 0 ? 'Đã thanh toán đủ' : (st.remainingAmount < 0 ? 'Trả dư cho nông dân' : 'Còn nợ nông dân'))}
+              </span>
+            </div>
+            <div class="bg-[#F2F2F7] border border-gray-400 rounded-xl px-3.5 py-2.5 flex items-center justify-end gap-2">
+              <span id="res-remaining-amount" class="font-extrabold text-[#C8105B] text-xl">${fmtMoney(st.remainingAmount)}</span>
+              <span class="font-extrabold text-[#C8105B] text-base">Vnđ</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      ${abnormalList.length > 0 ? `
+        <div class="mt-3 bg-amber-50 border-2 border-amber-400 rounded-2xl p-3 shadow-sm">
+          <div class="flex items-center justify-between font-extrabold text-amber-900 text-sm mb-2">
+            <span><i class="fa-solid fa-triangle-exclamation text-amber-600 mr-1.5"></i>Bao cảnh báo bất thường (${abnormalList.length})</span>
+            <span class="text-[11px] font-semibold text-amber-700">Bấm để sửa</span>
+          </div>
+          <div class="space-y-1.5">
+            ${abnormalList.map(item => `
+              <div onclick="jumpToAbnormalCell(${item.index})"
+                class="bg-white border border-amber-300 rounded-xl px-3 py-1.5 flex items-center justify-between text-xs cursor-pointer active:bg-amber-100">
+                <div>
+                  <span class="font-bold text-gray-800">${item.label}</span>
+                  <span class="block text-[11px] text-amber-700">${item.reason}</span>
+                </div>
+                <span class="font-extrabold text-sm text-[#C8105B] bg-amber-100 px-2 py-0.5 rounded-lg">${item.weight.toFixed(1)} kg</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="mt-3 flex gap-2">
+        <button onclick="shareFarmerTicket('${farmer.id}')" class="flex-1 bg-[#0A2472] text-white font-bold py-3 rounded-xl shadow flex items-center justify-center gap-2 active:opacity-90 text-sm">
+          <i class="fa-solid fa-share-nodes"></i> Xuất phiếu / Zalo
+        </button>
+        <button onclick="goBackToFarmers()" class="btn-open-yellow px-4 py-3 rounded-xl font-extrabold flex items-center justify-center gap-1.5 text-sm">
+          <i class="fa-solid fa-user-plus"></i> Người tiếp
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+// ==================== XỬ LÝ BÀN PHÍM CÂN LÚA ====================
+
+function togglePlus100Mode() {
+  state.plus100Mode = !state.plus100Mode;
+  state.currentDigitBuffer = '';
+  playBeep('key');
+  render();
+}
+
+function pressKeypad(digit) {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!farmer) return;
+
+  if (!Array.isArray(farmer.weights)) farmer.weights = [];
+
+  const requiredDigits = state.plus100Mode ? 4 : 3;
+  state.currentDigitBuffer += digit;
+
+  if (state.currentDigitBuffer.length >= requiredDigits) {
+    const rawInt = parseInt(state.currentDigitBuffer.slice(0, requiredDigits), 10);
+    const weightKg = Number((rawInt / 10).toFixed(1));
+
+    while (farmer.weights.length <= state.activeCellIndex) {
+      farmer.weights.push(0);
+    }
+    farmer.weights[state.activeCellIndex] = weightKg;
+
+    const { abnormalMap } = analyzeAbnormalWeights(farmer.weights);
+    if (abnormalMap[state.activeCellIndex]) {
+      playBeep('warn');
+      showToast(`Cảnh báo bao ${weightKg.toFixed(1)} kg: ${abnormalMap[state.activeCellIndex]}`);
+    } else {
+      playBeep('commit');
+    }
+
+    if (state.plus100Mode) {
+      state.plus100Mode = false;
+    }
+
+    state.currentDigitBuffer = '';
+    state.activeCellIndex += 1;
+    saveData();
+  } else {
+    playBeep('key');
+  }
+
+  render();
+}
+
+function pressBackspace() {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!farmer) return;
+
+  playBeep('delete');
+
+  if (state.currentDigitBuffer.length > 0) {
+    state.currentDigitBuffer = state.currentDigitBuffer.slice(0, -1);
+    render();
+    return;
+  }
+
+  if (farmer.weights && farmer.weights[state.activeCellIndex] > 0) {
+    farmer.weights[state.activeCellIndex] = 0;
+    trimTrailingZeros(farmer);
+    saveData();
+    render();
+    return;
+  }
+
+  if (state.activeCellIndex > 0) {
+    state.activeCellIndex -= 1;
+    const prevVal = farmer.weights ? farmer.weights[state.activeCellIndex] : 0;
+    if (prevVal > 0) {
+      const rawStr = Math.round(prevVal * 10).toString().padStart(3, '0');
+      farmer.weights[state.activeCellIndex] = 0;
+      trimTrailingZeros(farmer);
+      state.currentDigitBuffer = rawStr.slice(0, -1);
+      saveData();
+    }
+    render();
+  }
+}
+
+function clearCurrentActiveCell() {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!farmer || !farmer.weights) return;
+
+  playBeep('delete');
+  farmer.weights[state.activeCellIndex] = 0;
+  state.currentDigitBuffer = '';
+  trimTrailingZeros(farmer);
+  saveData();
+  render();
+  showToast(`Đã xóa dữ liệu ô #${state.activeCellIndex + 1}`);
+}
+
+function trimTrailingZeros(farmer) {
+  while (farmer.weights.length > 0 && (!farmer.weights[farmer.weights.length - 1] || farmer.weights[farmer.weights.length - 1] === 0)) {
+    farmer.weights.pop();
+  }
+}
+
+function selectWeighCell(idx) {
+  state.activeCellIndex = idx;
+  state.currentDigitBuffer = '';
+  playBeep('key');
+  render();
+}
+
+function jumpToAbnormalCell(idx) {
+  state.weighMode = 'grid';
+  state.activeCellIndex = idx;
+  state.currentDigitBuffer = '';
+  render();
+}
+
+function toggleInputDirection() {
+  appData.verticalInput = !appData.verticalInput;
+  saveData();
+  render();
+  showToast(appData.verticalInput ? 'Đã chuyển sang nhập dọc (C1 -> C5)' : 'Đã chuyển sang nhập ngang');
+}
+
+document.addEventListener('keydown', (e) => {
+  if (state.currentScreen === 'weighing' && state.weighMode === 'grid') {
+    const backdrop = document.getElementById('modal-backdrop');
+    if (backdrop && backdrop.classList.contains('hidden')) {
+      if (e.key >= '0' && e.key <= '9') {
+        e.preventDefault();
+        pressKeypad(e.key);
+      } else if (e.key === 'Backspace' || e.key === 'Delete') {
+        e.preventDefault();
+        pressBackspace();
+      }
+    }
+  }
+});
+
+// ==================== CẬP NHẬT TRƯỜNG DỮ LIỆU KẾT QUẢ ====================
+
+function updateFarmerField(field, val) {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!farmer) return;
+  if (field === 'name' && !val.trim()) return;
+  farmer[field] = val.trim();
+  saveData();
+  render();
+}
+
+function setImpurityMode(mode) {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!farmer) return;
+  farmer.impurityMode = mode;
+  saveData();
+  render();
+}
+
+function payFullAmount() {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!farmer) return;
+  const st = calcFarmerStats(farmer);
+  farmer.paidAmount = st.totalAmount;
+  saveData();
+  render();
+  showToast('Đã cập nhật thanh toán đủ!');
+}
+
+function updateFarmerNumericField(field, rawVal) {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!farmer) return;
+  const num = parseFloat(rawVal);
+  farmer[field] = isNaN(num) || num < 0 ? 0 : num;
+  saveData();
+  refreshResultNumbersOnly(farmer);
+}
+
+function handleMoneyInput(field, inputEl) {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!farmer) return;
+
+  const digitsOnly = inputEl.value.replace(/[^\d]/g, '');
+  const num = digitsOnly ? parseInt(digitsOnly, 10) : 0;
+  farmer[field] = num;
+  inputEl.value = num === 0 ? '' : fmtMoney(num);
+  saveData();
+  refreshResultNumbersOnly(farmer);
+}
+
+function refreshResultNumbersOnly(farmer) {
+  const st = calcFarmerStats(farmer);
+  const elNet = document.getElementById('res-net-weight');
+  const elTotal = document.getElementById('res-total-amount');
+  const elRem = document.getElementById('res-remaining-amount');
+  const elImpCalc = document.getElementById('res-imp-calc-kg');
+  const elWarn = document.getElementById('res-deduct-warn');
+  const elStatus = document.getElementById('res-payment-status');
+
+  if (elNet) elNet.textContent = fmtWeight(st.netWeight);
+  if (elTotal) elTotal.textContent = fmtMoney(st.totalAmount);
+  if (elRem) elRem.textContent = fmtMoney(st.remainingAmount);
+  if (elImpCalc) elImpCalc.textContent = `= ${st.impurityWeight} KG`;
+  if (elWarn) {
+    if (st.isOverDeducted) elWarn.classList.remove('hidden');
+    else elWarn.classList.add('hidden');
+  }
+  if (elStatus) {
+    if (st.totalAmount === 0) {
+      elStatus.textContent = '';
+    } else if (st.remainingAmount === 0) {
+      elStatus.textContent = 'Đã thanh toán đủ';
+      elStatus.className = 'text-xs font-extrabold text-emerald-700';
+    } else if (st.remainingAmount < 0) {
+      elStatus.textContent = 'Trả dư cho nông dân';
+      elStatus.className = 'text-xs font-extrabold text-amber-700';
+    } else {
+      elStatus.textContent = 'Còn nợ nông dân';
+      elStatus.className = 'text-xs font-extrabold text-[#C8105B]';
+    }
+  }
+}
+
+// ==================== QUẢN LÝ HỘP THOẠI MODAL ====================
+
+function showModal(html) {
+  const backdrop = document.getElementById('modal-backdrop');
+  const box = document.getElementById('modal-box');
+  if (!backdrop || !box) return;
+  box.innerHTML = html;
+  backdrop.classList.remove('hidden');
+}
+
+function closeModal() {
+  const backdrop = document.getElementById('modal-backdrop');
+  if (backdrop) backdrop.classList.add('hidden');
+}
+
+function closeModalOnBackdrop(e) {
+  if (e.target && e.target.id === 'modal-backdrop') {
+    closeModal();
+  }
+}
+
+function openAddFarmerModal() {
+  showModal(`
+    <div class="bg-[#0A2472] text-white px-4 py-3 font-extrabold text-base flex items-center justify-between">
+      <span><i class="fa-solid fa-user-plus mr-2"></i>Thêm Nông Dân</span>
+      <button onclick="closeModal()" class="text-white/80 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="p-4 space-y-3">
+      <div>
+        <label class="block text-sm font-bold text-gray-800 mb-1">Tên nông dân <span class="text-[#C8105B]">*</span></label>
+        <input id="modal-farmer-name" type="text" placeholder="Ví dụ: chu sau, chu bay..."
+          class="w-full border-2 border-[#0A2472] rounded-xl px-3 py-2.5 font-bold text-gray-900 focus:outline-none">
+      </div>
+      <div>
+        <label class="block text-sm font-bold text-gray-800 mb-1">Đơn giá lúa (Vnđ/kg - có thể nhập sau)</label>
+        <input id="modal-farmer-price" type="number" inputmode="numeric" placeholder="Ví dụ: 7800"
+          class="w-full border border-gray-300 rounded-xl px-3 py-2.5 font-bold text-gray-900 focus:border-[#0A2472] focus:outline-none">
+      </div>
+      <div>
+        <label class="block text-sm font-bold text-gray-800 mb-1">Trừ bì (kg / 1 lần cân)</label>
+        <input id="modal-farmer-tare" type="number" step="0.05" value="${appData.defaultTarePerBag}"
+          class="w-full border border-gray-300 rounded-xl px-3 py-2.5 font-bold text-gray-900 focus:border-[#0A2472] focus:outline-none">
+      </div>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button onclick="closeModal()" class="py-2.5 rounded-xl bg-gray-200 text-gray-800 font-bold">Hủy</button>
+        <button onclick="saveNewFarmer()" class="btn-open-yellow py-2.5 rounded-xl font-extrabold">Lưu lại</button>
+      </div>
+    </div>
+  `);
+  setTimeout(() => {
+    const el = document.getElementById('modal-farmer-name');
+    if (el) el.focus();
+  }, 50);
+}
+
+function saveNewFarmer() {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  if (!grp) return;
+
+  const nameInput = document.getElementById('modal-farmer-name');
+  const priceInput = document.getElementById('modal-farmer-price');
+  const tareInput = document.getElementById('modal-farmer-tare');
+
+  const name = nameInput ? nameInput.value.trim() : '';
+  const price = priceInput ? (parseFloat(priceInput.value) || 0) : 0;
+  const tare = tareInput ? parseFloat(tareInput.value) : appData.defaultTarePerBag;
+
+  if (!name) {
+    showToast('Vui lòng nhập tên nông dân!');
+    if (nameInput) nameInput.focus();
+    return;
+  }
+
+  const newFarmer = {
+    id: generateId(),
+    name,
+    createdAt: getTodayFormatted(),
+    unitPrice: price,
+    tarePerBag: isNaN(tare) ? appData.defaultTarePerBag : tare,
+    impurityMode: 'kg',
+    impurity: 0,
+    impurityPercent: 0,
+    paidAmount: 0,
+    weights: []
+  };
+
+  grp.farmers.push(newFarmer);
+  saveData();
+  closeModal();
+  render();
+  showToast(`Đã thêm nông dân: ${name}`);
+}
+
+function openEditFarmerModal(farmerId) {
+  state.openMenuId = null;
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === farmerId) : null;
+  if (!farmer) return;
+
+  showModal(`
+    <div class="bg-[#005A00] text-white px-4 py-3 font-extrabold text-base flex items-center justify-between">
+      <span>Sửa thông tin Nông dân</span>
+      <button onclick="closeModal()" class="text-white/80 text-lg"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="p-4 space-y-3">
+      <div>
+        <label class="block text-sm font-bold text-gray-800 mb-1">Tên nông dân</label>
+        <input id="edit-farmer-name" type="text" value="${escapeHtml(farmer.name)}"
+          class="w-full border border-gray-400 rounded-xl px-3 py-2.5 font-bold text-gray-900">
+      </div>
+      <div>
+        <label class="block text-sm font-bold text-gray-800 mb-1">Đơn giá (Vnđ/kg)</label>
+        <input id="edit-farmer-price" type="number" value="${farmer.unitPrice || ''}"
+          class="w-full border border-gray-400 rounded-xl px-3 py-2.5 font-bold text-gray-900">
+      </div>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button onclick="closeModal()" class="py-2.5 rounded-xl bg-gray-200 text-gray-800 font-bold">Thoát</button>
+        <button onclick="saveEditedFarmer('${farmer.id}')" class="btn-open-yellow py-2.5 rounded-xl font-extrabold">Lưu lại</button>
+      </div>
+    </div>
+  `);
+}
+
+function saveEditedFarmer(farmerId) {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === farmerId) : null;
+  if (!farmer) return;
+
+  const nameInput = document.getElementById('edit-farmer-name');
+  const priceInput = document.getElementById('edit-farmer-price');
+  const name = nameInput ? nameInput.value.trim() : '';
+  const price = priceInput ? (parseFloat(priceInput.value) || 0) : 0;
+
+  if (!name) {
+    showToast('Tên nông dân không được để trống!');
+    if (nameInput) nameInput.focus();
+    return;
+  }
+
+  farmer.name = name;
+  farmer.unitPrice = price;
+  saveData();
+  closeModal();
+  render();
+  showToast('Đã cập nhật thông tin!');
+}
+
+function openEditTareModal() {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!farmer) return;
+
+  showModal(`
+    <div class="bg-[#0A2472] text-white px-4 py-3 font-extrabold text-base flex items-center justify-between">
+      <span>Quy cách trừ bì (kg / 1 lần cân)</span>
+      <button onclick="closeModal()" class="text-white/80 text-lg"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="p-4 space-y-3">
+      <p class="text-xs text-gray-600">Chọn quy cách trừ bì phổ biến hoặc nhập số kg/bao tùy ý:</p>
+      <div class="grid grid-cols-2 gap-2">
+        <button onclick="document.getElementById('modal-tare-input').value='0.25'" class="p-2 bg-amber-50 border border-amber-300 text-amber-900 rounded-xl text-xs font-bold text-left active:bg-amber-100">
+          4 bao / 1 kg<br><span class="text-[11px] font-normal">(0.25 kg/bao)</span>
+        </button>
+        <button onclick="document.getElementById('modal-tare-input').value='0.2'" class="p-2 bg-gray-50 border border-gray-300 text-gray-800 rounded-xl text-xs font-bold text-left active:bg-gray-100">
+          5 bao / 1 kg<br><span class="text-[11px] font-normal">(0.20 kg/bao)</span>
+        </button>
+        <button onclick="document.getElementById('modal-tare-input').value='0.125'" class="p-2 bg-gray-50 border border-gray-300 text-gray-800 rounded-xl text-xs font-bold text-left active:bg-gray-100">
+          8 bao / 1 kg<br><span class="text-[11px] font-normal">(0.125 kg/bao)</span>
+        </button>
+        <button onclick="document.getElementById('modal-tare-input').value='0'" class="p-2 bg-gray-50 border border-gray-300 text-gray-800 rounded-xl text-xs font-bold text-left active:bg-gray-100">
+          Không trừ bì<br><span class="text-[11px] font-normal">(0 kg/bao)</span>
+        </button>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-gray-700 mb-1">Hoặc nhập trực tiếp (kg/bao):</label>
+        <input id="modal-tare-input" type="number" step="0.005" min="0" value="${farmer.tarePerBag ?? 0.25}"
+          class="w-full border-2 border-[#0A2472] rounded-xl px-3.5 py-2 text-lg font-extrabold text-gray-900">
+      </div>
+      <div class="grid grid-cols-2 gap-3 pt-1">
+        <button onclick="closeModal()" class="py-2.5 rounded-xl bg-gray-200 font-bold">Hủy</button>
+        <button onclick="saveFarmerTare()" class="btn-open-yellow py-2.5 rounded-xl font-extrabold">Áp dụng</button>
+      </div>
+    </div>
+  `);
+}
+
+function saveFarmerTare() {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === state.selectedFarmerId) : null;
+  if (!farmer) return;
+
+  const val = parseFloat(document.getElementById('modal-tare-input').value);
+  farmer.tarePerBag = isNaN(val) || val < 0 ? 0 : val;
+  saveData();
+  closeModal();
+  render();
+  showToast(`Đã cập nhật trừ bì: ${farmer.tarePerBag} kg/bao`);
+}
+
+function confirmDeleteGroup(groupId) {
+  state.openMenuId = null;
+  const grp = appData.groups.find(g => g.id === groupId);
+  if (!grp) return;
+  showModal(`
+    <div class="p-5 text-center space-y-3">
+      <div class="w-12 h-12 rounded-full bg-rose-100 text-[#C8105B] flex items-center justify-center mx-auto text-xl">
+        <i class="fa-solid fa-trash-can"></i>
+      </div>
+      <h3 class="font-extrabold text-lg text-gray-900">Xóa nhóm "${escapeHtml(grp.name)}"?</h3>
+      <p class="text-sm text-gray-600">Toàn bộ danh sách nông dân và mã cân trong ghe/xe này sẽ bị xóa vĩnh viễn.</p>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button onclick="closeModal()" class="py-2.5 rounded-xl bg-gray-200 font-bold text-gray-800">Không</button>
+        <button onclick="deleteGroup('${groupId}')" class="py-2.5 rounded-xl bg-[#C8105B] text-white font-bold">Xóa ngay</button>
+      </div>
+    </div>
+  `);
+}
+
+function deleteGroup(groupId) {
+  appData.groups = appData.groups.filter(g => g.id !== groupId);
+  saveData();
+  closeModal();
+  render();
+  showToast('Đã xóa nhóm Ghe/Xe!');
+}
+
+function confirmDeleteFarmer(farmerId) {
+  state.openMenuId = null;
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  const farmer = grp ? grp.farmers.find(f => f.id === farmerId) : null;
+  if (!farmer) return;
+  showModal(`
+    <div class="p-5 text-center space-y-3">
+      <div class="w-12 h-12 rounded-full bg-rose-100 text-[#C8105B] flex items-center justify-center mx-auto text-xl">
+        <i class="fa-solid fa-trash-can"></i>
+      </div>
+      <h3 class="font-extrabold text-lg text-gray-900">Xóa nông dân "${escapeHtml(farmer.name)}"?</h3>
+      <p class="text-sm text-gray-600">Dữ liệu cân lúa của nông dân này sẽ bị xóa.</p>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button onclick="closeModal()" class="py-2.5 rounded-xl bg-gray-200 font-bold text-gray-800">Không</button>
+        <button onclick="deleteFarmer('${farmerId}')" class="py-2.5 rounded-xl bg-[#C8105B] text-white font-bold">Xóa</button>
+      </div>
+    </div>
+  `);
+}
+
+function deleteFarmer(farmerId) {
+  const grp = appData.groups.find(g => g.id === state.selectedGroupId);
+  if (grp) {
+    grp.farmers = grp.farmers.filter(f => f.id !== farmerId);
+    saveData();
+  }
+  closeModal();
+  render();
+  showToast('Đã xóa nông dân!');
+}
+
+function confirmClearAllData() {
+  state.showDrawer = false;
+  showModal(`
+    <div class="p-5 text-center space-y-3">
+      <h3 class="font-extrabold text-lg text-gray-900">Xóa toàn bộ dữ liệu?</h3>
+      <p class="text-sm text-gray-600">Tất cả các ghe/xe và bảng cân sẽ được đặt lại từ đầu.</p>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button onclick="closeModal()" class="py-2.5 rounded-xl bg-gray-200 font-bold">Hủy</button>
+        <button onclick="clearAllData()" class="py-2.5 rounded-xl bg-[#C8105B] text-white font-bold">Xóa hết</button>
+      </div>
+    </div>
+  `);
+}
+
+function clearAllData() {
+  appData.groups = [];
+  saveData();
+  closeModal();
+  goBackToGroups();
+  showToast('Đã xóa toàn bộ dữ liệu!');
+}
+
+function openSettingsModal() {
+  state.showDrawer = false;
+  showModal(`
+    <div class="bg-[#0A2472] text-white px-4 py-3 font-extrabold text-base flex items-center justify-between">
+      <span><i class="fa-solid fa-sliders mr-2"></i>Cài đặt cân lúa mặc định</span>
+      <button onclick="closeModal()" class="text-white/80 text-lg"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="p-4 space-y-3">
+      <div>
+        <label class="block text-sm font-bold text-gray-800 mb-1">Trừ bì mặc định (kg / 1 bao)</label>
+        <input id="set-default-tare" type="number" step="0.005" min="0" value="${appData.defaultTarePerBag}"
+          class="w-full border border-gray-400 rounded-xl px-3 py-2 font-bold text-gray-900">
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-1">Cảnh báo nhẹ (&lt; kg)</label>
+          <input id="set-min-warn" type="number" step="1" min="0" value="${appData.minWarnWeight}"
+            class="w-full border border-gray-400 rounded-xl px-3 py-2 font-bold text-gray-900">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-700 mb-1">Cảnh báo nặng (&gt; kg)</label>
+          <input id="set-max-warn" type="number" step="1" min="0" value="${appData.maxWarnWeight}"
+            class="w-full border border-gray-400 rounded-xl px-3 py-2 font-bold text-gray-900">
+        </div>
+      </div>
+      <div class="flex items-center justify-between pt-1">
+        <span class="text-sm font-bold text-gray-800">Hướng nhảy ô trên bảng:</span>
+        <select id="set-input-dir" class="border border-gray-400 rounded-xl px-2.5 py-1.5 font-bold text-sm bg-white">
+          <option value="vertical" ${appData.verticalInput ? 'selected' : ''}>Dọc cột C1 &rarr; C5</option>
+          <option value="horizontal" ${!appData.verticalInput ? 'selected' : ''}>Ngang từng hàng</option>
+        </select>
+      </div>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button onclick="closeModal()" class="py-2.5 rounded-xl bg-gray-200 font-bold">Đóng</button>
+        <button onclick="saveGlobalSettings()" class="btn-open-yellow py-2.5 rounded-xl font-extrabold">Lưu cài đặt</button>
+      </div>
+    </div>
+  `);
+}
+
+function saveGlobalSettings() {
+  const tare = parseFloat(document.getElementById('set-default-tare').value);
+  const minW = parseFloat(document.getElementById('set-min-warn').value);
+  const maxW = parseFloat(document.getElementById('set-max-warn').value);
+  const dir = document.getElementById('set-input-dir').value;
+
+  appData.defaultTarePerBag = isNaN(tare) || tare < 0 ? 0.25 : tare;
+  appData.minWarnWeight = isNaN(minW) || minW < 0 ? 35.0 : minW;
+  appData.maxWarnWeight = isNaN(maxW) || maxW <= appData.minWarnWeight ? 75.0 : maxW;
+  appData.verticalInput = dir === 'vertical';
+
+  saveData();
+  closeModal();
+  render();
+  showToast('Đã lưu cài đặt!');
+}
+
+// ==================== KHỞI CHẠY ỨNG DỤNG ====================
+loadData();
+render();
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
