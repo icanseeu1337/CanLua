@@ -40,8 +40,8 @@
   ],
   "screenshots": [
     {
-      "src": "./screenshot-1.png",
-      "sizes": "1080x1920",
+      "src": "./icon-512.png",
+      "sizes": "512x512",
       "type": "image/png",
       "form_factor": "narrow",
       "label": "Màn hình nhập mã cân 3 số và tính tiền tự động"
@@ -134,5 +134,6 @@
     {
       "origin": "https://icanseeu1337.github.io"
     }
-  ]
+  ],
+  "display_override": ["tabbed", "window-controls-overlay", "standalone", "minimal-ui"],
 }
