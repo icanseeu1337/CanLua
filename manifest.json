@@ -6,7 +6,7 @@
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "display_override": ["tabbed", "window-controls-overlay", "standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#0A237E",
   "theme_color": "#0A237E",
@@ -101,7 +101,7 @@
     }
   ],
   "widgets": [
-     {
+    {
       "name": "Tổng hợp Cân Lúa",
       "description": "Xem nhanh khối lượng lúa đã cân trong ngày",
       "tag": "can-lua-widget",
@@ -134,6 +134,5 @@
     {
       "origin": "https://icanseeu1337.github.io"
     }
-  ],
-  "display_override": ["tabbed", "window-controls-overlay", "standalone", "minimal-ui"],
+  ]
 }
