@@ -1,24 +1,98 @@
 {
-  "name": "Cân Lúa - Sổ Cân Điện Tử",
+  "id": "./index.html",
+  "name": "Cân Lúa - Sổ Cân Điện Tử Chuyên Nghiệp",
   "short_name": "Cân Lúa",
-  "description": "Ứng dụng cân lúa chuyên nghiệp, tính trừ bì, tạp chất và công nợ ngoại tuyến",
+  "description": "Ứng dụng cân lúa chuyên nghiệp ngoài đồng: tự động nhảy mã 3 số, cảnh báo bao bất thường, trừ bì, tạp chất, tính tiền và xuất phiếu ngoại tuyến.",
   "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "orientation": "portrait",
   "background_color": "#0A237E",
   "theme_color": "#0A237E",
+  "lang": "vi",
+  "dir": "ltr",
+  "categories": ["business", "finance", "productivity", "utilities"],
+  "iarc_rating_id": "e84b072d-71b3-4d3e-86ae-31a8ce4e53b7",
+  "prefer_related_applications": false,
+  "related_applications": [],
+  "launch_handler": {
+    "client_mode": ["navigate-existing", "auto"]
+  },
   "icons": [
     {
       "src": "./icon-512.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "./screenshot-1.png",
+      "sizes": "1080x1920",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Màn hình nhập mã cân 3 số và tính tiền tự động"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Giao diện sổ cân lúa điện tử"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Tạo Ghe / Xe Mới",
+      "short_name": "Thêm Ghe",
+      "description": "Mở nhanh danh sách ghe xe để tạo chuyến cân mới",
+      "url": "./index.html?action=new-group",
+      "icons": [{ "src": "./icon-512.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Sổ Cân Hôm Nay",
+      "short_name": "Sổ Cân",
+      "description": "Xem tổng hợp khối lượng và công nợ trong ngày",
+      "url": "./index.html?action=home",
+      "icons": [{ "src": "./icon-512.png", "sizes": "192x192" }]
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "./index.html",
+      "accept": {
+        "application/json": [".json"]
+      }
+    }
+  ],
+  "share_target": {
+    "action": "./index.html",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
+  "protocol_handlers": [
+    {
+      "protocol": "web+canlua",
+      "url": "./index.html?data=%s"
     }
   ]
 }
